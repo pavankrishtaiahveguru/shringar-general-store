@@ -292,13 +292,6 @@ export default function Footer() {
             >
               Terms &amp; Conditions
             </Link>
-
-            <Link
-              href="/cookies"
-              className="font-sans text-[10px] text-[#8F7D70] transition-colors hover:text-[#D9B76A]"
-            >
-              Cookie Policy
-            </Link>
           </div>
         </div>
       </div>
