@@ -14,10 +14,17 @@ export default function CategoryProductSection({
   );
   const pathname = usePathname();
   const router = useRouter();
-  const selectedSubcategory =
-    category.subcategories.find(
+  const subcategories = [
+    { id: "all", name: "All", slug: null },
+    ...category.subcategories,
+  ];
+  const activeSubcategory =
+    subcategories.find(
       (subcategory) => subcategory.slug === selectedSubcategorySlug,
-    ) || null;
+    ) || subcategories[0];
+  const selectedSubcategory = activeSubcategory.slug
+    ? activeSubcategory
+    : null;
   const visibleProducts = selectedSubcategory
     ? category.products.filter(
         (product) => product.subcategory === selectedSubcategory.name,
@@ -40,9 +47,9 @@ export default function CategoryProductSection({
   return (
     <>
       <SubcategoryNav
-        category={category}
-        selectedSubcategory={selectedSubcategory}
-        onSelect={selectSubcategory}
+        subcategories={subcategories}
+        activeSubcategory={activeSubcategory}
+        onSubcategoryChange={selectSubcategory}
       />
       <CategoryProducts
         category={category}

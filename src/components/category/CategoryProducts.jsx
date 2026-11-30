@@ -29,7 +29,7 @@ export default function CategoryProducts({
   return (
     <section
       id="category-products"
-      className="bg-[#FCF8F2] py-14 sm:py-20 lg:py-24"
+      className="bg-[#FCF8F2] pb-14 pt-5 sm:pb-20 sm:pt-6 lg:pb-24 lg:pt-8"
     >
       <div className="mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12">
         <div className="mb-9 flex flex-col gap-5 border-b border-[#E5D8C8] pb-7 sm:mb-12 sm:flex-row sm:items-end sm:justify-between">
