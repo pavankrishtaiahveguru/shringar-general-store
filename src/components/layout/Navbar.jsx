@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
+import ScrollLink from "@/components/common/ScrollLink";
 import {
   Search,
   UserRound,
@@ -164,7 +164,7 @@ export default function Navbar() {
           {/* =====================================================
               LOGO
           ===================================================== */}
-          <Link
+          <ScrollLink
             href="/"
             className="group shrink-0"
             aria-label="Shringar General Store"
@@ -196,20 +196,20 @@ export default function Navbar() {
                 </div>
               </div>
             </div>
-          </Link>
+          </ScrollLink>
 
           {/* =====================================================
               DESKTOP NAVIGATION
           ===================================================== */}
           <nav className="ml-auto hidden items-center gap-8 lg:flex xl:gap-10">
             {/* HOME */}
-            <Link
+            <ScrollLink
               href="/"
               className="group relative py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
             >
               HOME
               <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
-            </Link>
+            </ScrollLink>
 
             {/* COLLECTIONS */}
             <div
@@ -246,7 +246,7 @@ export default function Navbar() {
 
                 <div className="space-y-1">
                   {categories.map((category) => (
-                    <Link
+                    <ScrollLink
                       key={category.href}
                       href={category.href}
                       className="group flex items-center justify-between px-4 py-3 font-sans text-[12px] font-medium text-[#6B5A4E] transition-colors hover:bg-[#F5EBDD] hover:text-[#21130D]"
@@ -256,29 +256,29 @@ export default function Navbar() {
                       <span className="translate-x-[-4px] text-[#C99524] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100">
                         →
                       </span>
-                    </Link>
+                    </ScrollLink>
                   ))}
                 </div>
               </div>
             </div>
 
             {/* ABOUT */}
-            <Link
+            <ScrollLink
               href="/about"
               className="group relative py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
             >
               ABOUT
               <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
-            </Link>
+            </ScrollLink>
 
             {/* CONTACT */}
-            <Link
+            <ScrollLink
               href="/contact"
               className="group relative py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
             >
               CONTACT
               <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
-            </Link>
+            </ScrollLink>
           </nav>
 
           {/* =====================================================
@@ -297,16 +297,16 @@ export default function Navbar() {
             </button>
 
             {/* ACCOUNT - DESKTOP */}
-            <Link
+            <ScrollLink
               href="/account"
               className="hidden h-11 w-11 items-center justify-center text-[#21130D] transition-colors hover:text-[#C99524] lg:flex"
               aria-label="Account"
             >
               <UserRound className="h-[21px] w-[21px] stroke-[1.5]" />
-            </Link>
+            </ScrollLink>
 
             {/* WISHLIST - DESKTOP + MOBILE */}
-            <Link
+            <ScrollLink
               href="/wishlist"
               onClick={closeMobileMenu}
               className={`relative flex h-10 w-10 items-center justify-center transition-colors hover:text-[#C99524] sm:h-11 sm:w-11 ${
@@ -333,7 +333,7 @@ export default function Navbar() {
                   {wishlistCount > 99 ? "99+" : wishlistCount}
                 </span>
               )}
-            </Link>
+            </ScrollLink>
 
             {/* CART */}
             <button
@@ -403,7 +403,7 @@ export default function Navbar() {
           ===================================================== */}
 
           {/* HOME */}
-          <Link
+          <ScrollLink
             href="/"
             onClick={closeMobileMenu}
             className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
@@ -411,7 +411,7 @@ export default function Navbar() {
             <span>HOME</span>
 
             <span className="text-[#C99524]">→</span>
-          </Link>
+          </ScrollLink>
 
           {/* =====================================================
               COLLECTIONS
@@ -441,7 +441,7 @@ export default function Navbar() {
           >
             <div className="ml-3 border-l border-[#E5D8C8] pl-4">
               {categories.map((category) => (
-                <Link
+                <ScrollLink
                   key={category.href}
                   href={category.href}
                   onClick={closeMobileMenu}
@@ -452,13 +452,13 @@ export default function Navbar() {
                   <span className="text-[#C99524] transition-transform duration-300 group-hover:translate-x-1">
                     →
                   </span>
-                </Link>
+                </ScrollLink>
               ))}
             </div>
           </div>
 
           {/* ABOUT */}
-          <Link
+          <ScrollLink
             href="/about"
             onClick={closeMobileMenu}
             className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
@@ -466,10 +466,10 @@ export default function Navbar() {
             <span>ABOUT</span>
 
             <span className="text-[#C99524]">→</span>
-          </Link>
+          </ScrollLink>
 
           {/* CONTACT */}
-          <Link
+          <ScrollLink
             href="/contact"
             onClick={closeMobileMenu}
             className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
@@ -477,20 +477,20 @@ export default function Navbar() {
             <span>CONTACT</span>
 
             <span className="text-[#C99524]">→</span>
-          </Link>
+          </ScrollLink>
 
           {/* =====================================================
               ACCOUNT
           ===================================================== */}
           <div className="mt-5">
-            <Link
+            <ScrollLink
               href="/account"
               onClick={closeMobileMenu}
               className="flex w-full items-center justify-center gap-2 border border-[#D9C9B8] py-3.5 font-sans text-[11px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:border-[#C99524] hover:text-[#C99524]"
             >
               <UserRound className="h-4 w-4" />
               ACCOUNT
-            </Link>
+            </ScrollLink>
           </div>
         </nav>
       </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -23,6 +24,12 @@ import {
 } from "react-icons/fi";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import {
+  clearAuthenticatedUser,
+  getAuthenticatedUserSnapshot,
+  getServerAuthenticatedUserSnapshot,
+  subscribeToAuthenticatedUser,
+} from "@/lib/auth";
 
 const navigationItems = [
   { id: "profile", label: "Profile", mobileLabel: "Profile", icon: FiUser },
@@ -127,19 +134,36 @@ export default function AccountPageContent({
   orders,
   addresses,
 }) {
+  const router = useRouter();
   const reduceMotion = useReducedMotion();
   const { cartItems, cartCount, subtotal } = useCart();
   const { wishlistItems } = useWishlist();
+  const authenticatedUser = useSyncExternalStore(
+    subscribeToAuthenticatedUser,
+    getAuthenticatedUserSnapshot,
+    getServerAuthenticatedUserSnapshot,
+  );
   const [activeSection, setActiveSection] = useState("profile");
   const [mobileSection, setMobileSection] = useState(null);
-  const [profile, setProfile] = useState(initialProfile);
-  const [profileDraft, setProfileDraft] = useState(initialProfile);
+  const [profileOverride, setProfileOverride] = useState(null);
+  const [profileDraft, setProfileDraft] = useState(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [settings, setSettings] = useState(initialSettings);
 
+  const authenticatedProfile = useMemo(
+    () => ({
+      ...initialProfile,
+      name: authenticatedUser?.name || initialProfile.name,
+      email: authenticatedUser?.email || initialProfile.email,
+      phone: authenticatedUser?.mobile || initialProfile.phone,
+    }),
+    [authenticatedUser, initialProfile],
+  );
+  const profile = profileOverride || authenticatedProfile;
+
   const handleProfileSave = (event) => {
     event.preventDefault();
-    setProfile(profileDraft);
+    setProfileOverride(profileDraft);
     setIsEditingProfile(false);
     toast.success("Profile updated", {
       description: "Your demo profile details have been saved.",
@@ -160,10 +184,16 @@ export default function AccountPageContent({
     });
   };
 
-  const showLogoutNotice = () => {
-    toast.info(
-      "Logout will be available once account authentication is connected.",
-    );
+  const handleLogout = () => {
+    try {
+      clearAuthenticatedUser();
+    } catch {
+      toast.error("Unable to sign out. Please try again.");
+      return;
+    }
+
+    toast.success("Signed out successfully");
+    router.push("/login");
   };
 
   const initials = profile.name
@@ -240,7 +270,7 @@ export default function AccountPageContent({
                     type="button"
                     onClick={() => {
                       if (item.id === "logout") {
-                        showLogoutNotice();
+                        handleLogout();
                         return;
                       }
 
@@ -369,7 +399,7 @@ export default function AccountPageContent({
                   </OutlineButton>
                   <OutlineButton
                     onClick={() => {
-                      setProfileDraft(profile);
+                      setProfileDraft(null);
                       setIsEditingProfile(false);
                     }}
                   >

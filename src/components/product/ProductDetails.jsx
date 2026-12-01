@@ -9,8 +9,6 @@ import {
   FiArrowRight,
   FiCheck,
   FiHeart,
-  FiMinus,
-  FiPlus,
   FiShoppingBag,
   FiTruck,
 } from "react-icons/fi";
@@ -26,7 +24,6 @@ export default function ProductDetails({ product }) {
   const [selectedVariant, setSelectedVariant] = useState(
     getVariantValue(product.variants?.[0]),
   );
-  const [quantity, setQuantity] = useState(1);
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
@@ -70,7 +67,7 @@ export default function ProductDetails({ product }) {
   };
 
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedVariant);
+    addToCart(product, 1, selectedVariant);
     toast.success("Added to cart", {
       description: `${product.name} has been added to your cart.`,
     });
@@ -314,38 +311,8 @@ export default function ProductDetails({ product }) {
               </div>
             )}
 
-            {/* Quantity */}
-            <div className="mt-5 flex items-center gap-4">
-              <span className="font-sans text-[9px] font-bold tracking-[0.2em] text-[#21130D]">
-                QUANTITY
-              </span>
-              <div className="flex h-10 items-center border border-[#D9C9B8] bg-[#FCF8F2]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setQuantity((current) => Math.max(1, current - 1))
-                  }
-                  aria-label="Decrease quantity"
-                  className="flex h-full w-10 items-center justify-center text-[#21130D] transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524]"
-                >
-                  <FiMinus className="h-3.5 w-3.5" />
-                </button>
-                <span className="flex h-full min-w-[42px] items-center justify-center border-x border-[#D9C9B8] font-sans text-sm font-semibold text-[#21130D]">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((current) => current + 1)}
-                  aria-label="Increase quantity"
-                  className="flex h-full w-10 items-center justify-center text-[#21130D] transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524]"
-                >
-                  <FiPlus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-
             {/* Actions */}
-            <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+            <div className="mt-6 flex flex-col gap-4 sm:flex-row">
               <button
                 type="button"
                 onClick={handleAddToCart}
@@ -359,7 +326,7 @@ export default function ProductDetails({ product }) {
               <button
                 type="button"
                 disabled={!availableStock}
-                className="flex h-14 w-full items-center justify-center gap-3 border border-[#21130D] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
+                className="flex h-14 w-full items-center justify-center gap-3 border border-[#C99524] bg-[#C99524] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
                 BUY NOW
               </button>

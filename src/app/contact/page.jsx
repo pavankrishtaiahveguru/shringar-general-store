@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { FaInstagram, FaWhatsapp } from "react-icons/fa";
+import OurStore from "@/components/contact/OurStore";
+import storeData from "@/data/storeData";
 import {
   FiArrowUpRight,
   FiClock,
@@ -401,6 +403,8 @@ export default function ContactPage() {
           </motion.div>
         </div>
       </section>
+
+      <OurStore store={storeData} />
 
       {/* =========================================================
           BOTTOM CTA

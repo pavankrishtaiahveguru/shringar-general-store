@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import ScrollLink from "@/components/common/ScrollLink";
 
 import { FaFacebookF, FaInstagram, FaYoutube } from "react-icons/fa";
 
@@ -101,7 +101,7 @@ export default function Footer() {
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
           {/* Brand */}
           <div>
-            <Link
+            <ScrollLink
               href="/"
               className="inline-flex items-center gap-3"
               aria-label="Shringar General Store"
@@ -129,7 +129,7 @@ export default function Footer() {
                   <span className="h-px w-4 bg-[#C99524]" />
                 </div>
               </div>
-            </Link>
+            </ScrollLink>
 
             <p className="mt-6 max-w-[330px] font-sans text-sm leading-7 text-[#B9A99C]">
               Bringing trusted shopping from our family store to your doorstep
@@ -179,13 +179,13 @@ export default function Footer() {
             <ul className="space-y-3">
               {shopLinks.map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <ScrollLink
                     href={link.href}
                     className="group inline-flex items-center gap-2 font-sans text-sm text-[#C9B9AA] transition-colors hover:text-[#F5EBDD]"
                   >
                     <span className="h-px w-0 bg-[#C99524] transition-all duration-300 group-hover:w-4" />
                     {link.name}
-                  </Link>
+                  </ScrollLink>
                 </li>
               ))}
             </ul>
@@ -200,13 +200,13 @@ export default function Footer() {
             <ul className="space-y-3">
               {companyLinks.map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <ScrollLink
                     href={link.href}
                     className="group inline-flex items-center gap-2 font-sans text-sm text-[#C9B9AA] transition-colors hover:text-[#F5EBDD]"
                   >
                     <span className="h-px w-0 bg-[#C99524] transition-all duration-300 group-hover:w-4" />
                     {link.name}
-                  </Link>
+                  </ScrollLink>
                 </li>
               ))}
             </ul>
@@ -279,19 +279,19 @@ export default function Footer() {
           <DevelopedByStaffArc />
 
           <div className="flex flex-wrap gap-5">
-            <Link
+            <ScrollLink
               href="/privacy-policy"
               className="font-sans text-[10px] text-[#8F7D70] transition-colors hover:text-[#D9B76A]"
             >
               Privacy Policy
-            </Link>
+            </ScrollLink>
 
-            <Link
+            <ScrollLink
               href="/terms"
               className="font-sans text-[10px] text-[#8F7D70] transition-colors hover:text-[#D9B76A]"
             >
               Terms &amp; Conditions
-            </Link>
+            </ScrollLink>
           </div>
         </div>
       </div>
