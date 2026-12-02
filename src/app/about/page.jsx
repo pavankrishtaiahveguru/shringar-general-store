@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import {
   FiArrowUpRight,
@@ -190,31 +191,22 @@ export default function AboutPage() {
       ========================================================= */}
       <section className="py-16 sm:py-20 lg:py-24">
         <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20 lg:px-12">
-          {/* 1989 */}
+          {/* About image */}
           <motion.div
             variants={slideLeft}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true, amount: 0.25 }}
           >
-            <div className="border border-[#E5D8C8] bg-[#F5EBDD] px-8 py-12 text-center sm:px-12">
-              <span className="font-sans text-[9px] font-bold tracking-[0.35em] text-[#C99524]">
-                ESTABLISHED
-              </span>
-
-              <div className="mt-2 font-heading text-[clamp(4.5rem,27vw,6.25rem)] leading-none tracking-[-0.06em] text-[#21130D] sm:text-[120px]">
-                1989
-              </div>
-
-              <div className="mx-auto mt-3 flex items-center justify-center gap-3">
-                <span className="h-px w-12 bg-[#C99524]" />
-                <span className="h-1.5 w-1.5 rotate-45 bg-[#C99524]" />
-                <span className="h-px w-12 bg-[#C99524]" />
-              </div>
-
-              <p className="mt-4 font-heading text-lg italic text-[#6B5A4E]">
-                A family tradition
-              </p>
+            <div className="relative aspect-[3/2] overflow-hidden border border-[#E5D8C8] bg-[#F5EBDD]">
+              <Image
+                src="/images/about/about.png"
+                alt="Shringar General Store"
+                fill
+                sizes="(max-width: 1024px) 100vw, 40vw"
+                className="object-cover"
+                priority
+              />
             </div>
           </motion.div>
 
@@ -679,7 +671,7 @@ export default function AboutPage() {
 
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/"
+              href="/#categories"
               className="group inline-flex items-center gap-3 bg-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
             >
               SHOP NOW
