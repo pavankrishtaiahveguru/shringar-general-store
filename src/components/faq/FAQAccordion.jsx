@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { FiMinus, FiPlus } from "react-icons/fi";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 export default function FAQAccordion({ faqs }) {
   const [openId, setOpenId] = useState(null);
+  const shouldReduceMotion = useReducedMotionPreference();
 
   return (
     <div className="border-y border-[#E5D8C8]">
@@ -17,9 +19,12 @@ export default function FAQAccordion({ faqs }) {
         return (
           <motion.article
             key={faq.id}
-            initial={{ opacity: 0, y: 10 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: Math.min(index * 0.035, 0.2) }}
+            transition={{
+              duration: shouldReduceMotion ? 0 : 0.28,
+              delay: shouldReduceMotion ? 0 : Math.min(index * 0.035, 0.2),
+            }}
             className="border-b border-[#E5D8C8] last:border-b-0"
           >
             <h2>
@@ -70,7 +75,10 @@ export default function FAQAccordion({ faqs }) {
                 height: isOpen ? "auto" : 0,
                 opacity: isOpen ? 1 : 0,
               }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.25,
+                ease: "easeInOut",
+              }}
               className="overflow-hidden"
             >
               <p className="max-w-3xl pb-6 pl-8 font-sans text-xs leading-6 text-[#6B5A4E] sm:pb-7 sm:pl-12 sm:text-sm sm:leading-7">

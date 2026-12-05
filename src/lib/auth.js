@@ -17,6 +17,8 @@ export function isValidEmail(email) {
 }
 
 export function normalizeIndianMobile(mobile) {
+  if (typeof mobile !== "string") return null;
+
   let digits = mobile.replace(/\D/g, "");
 
   if (digits.length === 12 && digits.startsWith("91")) {
@@ -26,7 +28,7 @@ export function normalizeIndianMobile(mobile) {
   }
 
   return /^[6-9]\d{9}$/.test(digits)
-    ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
+    ? `+91${digits}`
     : null;
 }
 

@@ -1,12 +1,6 @@
 import { Bodoni_Moda, Manrope } from "next/font/google";
 import "./globals.css";
-import Footer from "@/components/layout/Footer";
-import Navbar from "@/components/layout/Navbar";
-import CartProvider from "@/components/providers/CartProvider";
-import { WishlistProvider } from "@/context/WishlistContext";
-import { Toaster } from "sonner";
-import FloatingWhatsApp from "@/components/common/FloatingWhatsApp";
-import ScrollToTop from "@/components/common/ScrollToTop";
+import StorefrontShell from "@/components/layout/StorefrontShell";
 
 const bodoniModa = Bodoni_Moda({
   variable: "--font-bodoni-moda",
@@ -35,16 +29,7 @@ export default function RootLayout({ children }) {
       className={`${bodoniModa.variable} ${manrope.variable} h-full antialiased`}
     >
       <body className="min-h-dvh flex flex-col">
-        <CartProvider>
-          <WishlistProvider>
-            <Toaster position="top-right" />
-            <ScrollToTop />
-            <Navbar />
-            <main className="flex-1 flex flex-col">{children}</main>
-            <Footer />
-            <FloatingWhatsApp />
-          </WishlistProvider>
-        </CartProvider>
+        <StorefrontShell>{children}</StorefrontShell>
       </body>
     </html>
   );

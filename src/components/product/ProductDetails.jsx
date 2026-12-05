@@ -16,7 +16,13 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 
 function getVariantValue(variant) {
-  return typeof variant === "string" ? variant : variant?.size ?? null;
+  return typeof variant === "string"
+    ? variant
+    : variant?.size ?? variant?.variant_name ?? null;
+}
+
+function isRemoteImage(src) {
+  return typeof src === "string" && /^https?:\/\//i.test(src);
 }
 
 export default function ProductDetails({ product }) {
@@ -31,10 +37,21 @@ export default function ProductDetails({ product }) {
     (variant) => getVariantValue(variant) === selectedVariant,
   );
   const availableStock = product.variants?.length
-    ? (selectedVariantDetails?.stock ?? product.stock)
+    ? selectedVariantDetails?.active === false
+      ? 0
+      : (selectedVariantDetails?.stock ?? product.stock)
     : product.stock;
+  const displayPrice = selectedVariantDetails?.price ?? product.price;
+  const displayOriginalPrice =
+    selectedVariantDetails?.original_price ??
+    selectedVariantDetails?.originalPrice ??
+    product.originalPrice;
 
-  const images = product.images?.length ? product.images : [product.image];
+  const images = product.images?.length
+    ? product.images
+    : product.image
+      ? [product.image]
+      : [];
 
   const nextImage = () => {
     setSelectedImage((prev) => (prev === images.length - 1 ? 0 : prev + 1));
@@ -48,9 +65,9 @@ export default function ProductDetails({ product }) {
     return `₹${price.toLocaleString("en-IN")}`;
   };
 
-  const discount = product.originalPrice
+  const discount = displayOriginalPrice
     ? Math.round(
-        ((product.originalPrice - product.price) / product.originalPrice) * 100,
+        ((displayOriginalPrice - displayPrice) / displayOriginalPrice) * 100,
       )
     : 0;
 
@@ -107,20 +124,29 @@ export default function ProductDetails({ product }) {
           ========================= */}
           <div className="mx-auto w-full max-w-[400px]">
             {/* Main Image */}
-            <div className="group relative overflow-hidden bg-[#F5EBDD]">
+            <div className="group relative overflow-hidden rounded-feature bg-[#F5EBDD] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
               <div className="relative aspect-[4/4.3]">
-                <Image
-                  src={images[selectedImage]}
-                  alt={product.name}
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 80vw, 400px"
-                  className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                />
+                {images[selectedImage] ? (
+                  <Image
+                    src={images[selectedImage]}
+                    alt={product.name}
+                    fill
+                    priority
+                    loading="eager"
+                    unoptimized={isRemoteImage(images[selectedImage])}
+                    sizes="(max-width: 1024px) 80vw, 400px"
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                  />
+                ) : (
+                  <div
+                    aria-label={`${product.name} image is not available`}
+                    className="absolute inset-0 bg-[#F5EBDD]"
+                  />
+                )}
 
                 {/* Image Counter */}
                 {images.length > 1 && (
-                  <div className="absolute bottom-3 left-3 bg-[#21130D]/80 px-2.5 py-1.5 font-sans text-[8px] font-semibold tracking-[0.12em] text-[#F5EBDD]">
+                  <div className="absolute bottom-3 left-3 rounded-full bg-[#21130D]/80 px-2.5 py-1.5 font-sans text-[8px] font-semibold tracking-[0.12em] text-[#F5EBDD]">
                     {String(selectedImage + 1).padStart(2, "0")} /{" "}
                     {String(images.length).padStart(2, "0")}
                   </div>
@@ -128,7 +154,7 @@ export default function ProductDetails({ product }) {
 
                 {/* Product Badge */}
                 {product.badge && (
-                  <span className="absolute left-3 top-3 bg-[#21130D] px-3 py-1.5 font-sans text-[7px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4 sm:text-[8px]">
+                  <span className="absolute left-3 top-3 rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[7px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4 sm:text-[8px]">
                     {product.badge}
                   </span>
                 )}
@@ -140,7 +166,7 @@ export default function ProductDetails({ product }) {
                   aria-label={
                     isWishlisted ? "Remove from wishlist" : "Add to wishlist"
                   }
-                  className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center bg-[#FCF8F2]/90 transition-all duration-300 sm:right-4 sm:top-4 sm:h-10 sm:w-10 ${
+                  className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#FCF8F2]/90 transition-all duration-300 sm:right-4 sm:top-4 sm:h-10 sm:w-10 ${
                     isWishlisted
                       ? "text-[#C99524]"
                       : "text-[#21130D] hover:bg-[#C99524]"
@@ -158,7 +184,7 @@ export default function ProductDetails({ product }) {
                     type="button"
                     onClick={previousImage}
                     aria-label="Previous product image"
-                    className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:left-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
+                    className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:left-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
                   >
                     <FiArrowLeft className="h-4 w-4" />
                   </button>
@@ -170,7 +196,7 @@ export default function ProductDetails({ product }) {
                     type="button"
                     onClick={nextImage}
                     aria-label="Next product image"
-                    className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:right-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
+                    className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:right-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
                   >
                     <FiArrowRight className="h-4 w-4" />
                   </button>
@@ -188,7 +214,7 @@ export default function ProductDetails({ product }) {
                       type="button"
                       onClick={() => setSelectedImage(index)}
                       aria-label={`View product image ${index + 1}`}
-                      className={`relative h-12 w-12 shrink-0 overflow-hidden border transition-all duration-300 sm:h-14 sm:w-14 ${
+                      className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-control border transition-all duration-300 sm:h-14 sm:w-14 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] ${
                         selectedImage === index
                           ? "border-2 border-[#C99524]"
                           : "border border-[#E5D8C8] hover:border-[#C99524]/60"
@@ -251,13 +277,13 @@ export default function ProductDetails({ product }) {
             {/* Price */}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <span className="font-sans text-2xl font-bold text-[#21130D]">
-                {formatPrice(product.price)}
+                {formatPrice(Number(displayPrice))}
               </span>
 
-              {product.originalPrice && (
+              {displayOriginalPrice && (
                 <>
                   <span className="font-sans text-sm text-[#9A8B7E] line-through">
-                    {formatPrice(product.originalPrice)}
+                    {formatPrice(Number(displayOriginalPrice))}
                   </span>
 
                   {discount > 0 && (
@@ -297,7 +323,7 @@ export default function ProductDetails({ product }) {
                         type="button"
                         onClick={() => setSelectedVariant(variantValue)}
                         aria-pressed={selectedVariant === variantValue}
-                        className={`min-w-12 border px-3.5 py-2 font-sans text-xs transition-all ${
+                        className={`min-w-12 rounded-action border px-3.5 py-2 font-sans text-xs transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] ${
                           selectedVariant === variantValue
                             ? "border-[#C99524] bg-[#F5EBDD] text-[#21130D]"
                             : "border-[#E5D8C8] bg-white text-[#21130D] hover:border-[#C99524] hover:text-[#C99524]"
@@ -317,7 +343,7 @@ export default function ProductDetails({ product }) {
                 type="button"
                 onClick={handleAddToCart}
                 disabled={!availableStock || (product.variants?.length > 0 && !selectedVariant)}
-                className="flex h-14 w-full items-center justify-center gap-3 bg-[#21130D] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
+                className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#21130D] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
                 <FiShoppingBag className="h-5 w-5 sm:h-4 sm:w-4" />
                 ADD TO CART
@@ -326,7 +352,7 @@ export default function ProductDetails({ product }) {
               <button
                 type="button"
                 disabled={!availableStock}
-                className="flex h-14 w-full items-center justify-center gap-3 border border-[#C99524] bg-[#C99524] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
+                className="flex h-14 w-full items-center justify-center gap-3 rounded-xl border border-[#C99524] bg-[#C99524] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
                 BUY NOW
               </button>

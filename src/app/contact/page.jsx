@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { FaInstagram, FaWhatsapp } from "react-icons/fa";
-import OurStore from "@/components/contact/OurStore";
-import storeData from "@/data/storeData";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import {
   FiArrowUpRight,
   FiClock,
@@ -60,6 +59,7 @@ const rightVariants = {
 };
 
 export default function ContactPage() {
+  const shouldReduceMotion = useReducedMotionPreference();
   const whatsappNumber = "919739438339";
 
   const whatsappMessage = encodeURIComponent(
@@ -79,7 +79,7 @@ export default function ContactPage() {
 
         <div className="relative mx-auto flex min-h-[340px] items-center justify-center px-5 py-14 sm:min-h-[370px] sm:px-8 lg:px-12">
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
               duration: 0.8,
@@ -124,7 +124,7 @@ export default function ContactPage() {
           ===================================================== */}
           <motion.div
             variants={leftVariants}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.2 }}
           >
@@ -153,7 +153,7 @@ export default function ContactPage() {
             <div className="mt-8 space-y-5">
               {/* Address */}
               <div className="flex gap-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E5D8C8] text-[#C99524]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-[#E5D8C8] text-[#C99524]">
                   <FiMapPin className="h-4 w-4" />
                 </div>
 
@@ -172,7 +172,7 @@ export default function ContactPage() {
 
               {/* Phone */}
               <div className="flex gap-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E5D8C8] text-[#C99524]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-[#E5D8C8] text-[#C99524]">
                   <FiPhone className="h-4 w-4" />
                 </div>
 
@@ -196,7 +196,7 @@ export default function ContactPage() {
 
               {/* Email */}
               <div className="flex gap-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E5D8C8] text-[#C99524]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-[#E5D8C8] text-[#C99524]">
                   <FiMail className="h-4 w-4" />
                 </div>
 
@@ -220,7 +220,7 @@ export default function ContactPage() {
 
               {/* Hours */}
               <div className="flex gap-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#E5D8C8] text-[#C99524]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-[#E5D8C8] text-[#C99524]">
                   <FiClock className="h-4 w-4" />
                 </div>
 
@@ -271,10 +271,10 @@ export default function ContactPage() {
           ===================================================== */}
           <motion.div
             variants={rightVariants}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.2 }}
-            className="bg-[#F5EBDD] p-5 sm:p-7 lg:p-8"
+            className="rounded-feature bg-[#F5EBDD] p-5 shadow-[0_8px_24px_rgba(74,46,24,0.06)] sm:p-7 lg:p-8"
           >
             {/* Header */}
             <div className="mb-6">
@@ -303,7 +303,7 @@ export default function ContactPage() {
                     name="name"
                     type="text"
                     placeholder="Enter your name"
-                    className="h-11 w-full border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus:border-[#C99524]"
+                    className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                   />
                 </div>
 
@@ -320,7 +320,7 @@ export default function ContactPage() {
                     name="phone"
                     type="tel"
                     placeholder="+91 XXXXX XXXXX"
-                    className="h-11 w-full border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus:border-[#C99524]"
+                    className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                   />
                 </div>
               </div>
@@ -339,7 +339,7 @@ export default function ContactPage() {
                   name="email"
                   type="email"
                   placeholder="you@example.com"
-                  className="h-11 w-full border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus:border-[#C99524]"
+                  className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 />
               </div>
 
@@ -356,7 +356,7 @@ export default function ContactPage() {
                   id="subject"
                   name="subject"
                   defaultValue=""
-                  className="h-11 w-full border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors focus:border-[#C99524]"
+                  className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 >
                   <option value="" disabled>
                     Select a subject
@@ -383,14 +383,14 @@ export default function ContactPage() {
                   name="message"
                   rows={4}
                   placeholder="Tell us how we can help..."
-                  className="w-full resize-none border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 py-3 font-sans text-xs leading-5 text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus:border-[#C99524]"
+                  className="w-full resize-none rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 py-3 font-sans text-xs leading-5 text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 />
               </div>
 
               {/* Submit */}
               <button
                 type="submit"
-                className="group flex h-11 w-full items-center justify-center gap-3 bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+                className="group flex h-11 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 SEND MESSAGE
                 <FiSend className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" />
@@ -404,17 +404,18 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <OurStore store={storeData} />
-
       {/* =========================================================
           BOTTOM CTA
       ========================================================= */}
       <section className="bg-[#21130D]">
         <motion.div
-          initial={{ opacity: 0, y: 25 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 25 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.7, ease: "easeOut" }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.7,
+            ease: "easeOut",
+          }}
           className="mx-auto max-w-[1600px] px-5 py-14 text-center sm:px-8 lg:px-12 lg:py-16"
         >
           <div className="mx-auto max-w-2xl">
@@ -441,7 +442,7 @@ export default function ContactPage() {
 
             <Link
               href="/about"
-              className="group mt-6 inline-flex items-center gap-3 border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+              className="group mt-6 inline-flex items-center gap-3 rounded-action border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
             >
               LEARN MORE ABOUT US
               <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />

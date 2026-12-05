@@ -45,7 +45,7 @@ export default function AuthInput({
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`h-12 w-full border bg-white pl-11 pr-3.5 font-sans text-sm text-[#21130D] outline-none transition-colors placeholder:text-[#B5A79B] focus:border-[#C99524] focus:ring-1 focus:ring-[#C99524]/30 ${
+          className={`h-12 w-full rounded-control border bg-white pl-11 pr-3.5 font-sans text-sm text-[#21130D] outline-none transition-colors placeholder:text-[#B5A79B] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30 ${
             error ? "border-[#A65346]" : "border-[#E5D8C8]"
           }`}
         />

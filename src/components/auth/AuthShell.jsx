@@ -1,14 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 export default function AuthShell({ children }) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotionPreference();
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#FCF8F2] px-4 py-6 sm:px-8 sm:py-8">
-      <div className="mx-auto grid w-full max-w-[1440px] flex-1 overflow-hidden border border-[#E5D8C8] bg-[#FCF8F2] md:min-h-[620px] md:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
+      <div className="mx-auto grid w-full max-w-[1440px] flex-1 overflow-hidden rounded-feature border border-[#E5D8C8] bg-[#FCF8F2] shadow-[0_16px_50px_rgba(33,19,13,0.06)] md:min-h-[620px] md:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
         <aside className="relative hidden min-h-[620px] overflow-hidden bg-[#21130D] md:block">
           <Image
             src="/images/hero-bg.png"

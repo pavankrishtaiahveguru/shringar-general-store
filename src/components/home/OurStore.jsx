@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { FiExternalLink, FiMapPin, FiNavigation } from "react-icons/fi";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 const GOOGLE_MAPS_SEARCH_URL =
   "https://www.google.com/maps/search/?api=1&query=Shringar+General+store+%26Ladies+emporium+Kamareddy+Telangana";
@@ -11,7 +12,7 @@ const GOOGLE_MAPS_DIRECTIONS_URL =
   "https://www.google.com/maps/dir/?api=1&destination=Shringar+General+store+%26Ladies+emporium+Kamareddy+Telangana";
 
 export default function OurStore({ store }) {
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotionPreference();
 
   const animationProps = shouldReduceMotion
     ? { initial: false }
@@ -50,7 +51,7 @@ export default function OurStore({ store }) {
         {/* Store Image + Google Style Location Card */}
         <motion.div
           {...animationProps}
-          className="group relative isolate overflow-hidden rounded-2xl border border-[#E5D8C8] bg-white shadow-[0_16px_48px_rgba(33,19,13,0.12)]"
+          className="group relative isolate overflow-hidden rounded-feature border border-[#E5D8C8] bg-white shadow-[0_16px_48px_rgba(33,19,13,0.12)]"
         >
           {/* Store Image */}
           <div className="relative aspect-[5/4] w-full sm:aspect-[16/10] lg:aspect-[16/7]">
@@ -58,7 +59,6 @@ export default function OurStore({ store }) {
               src={store.image}
               alt={`${store.name} storefront in Kamareddy`}
               fill
-              priority
               sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 1024px) calc(100vw - 4rem), 1200px"
               className="object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
             />
@@ -71,7 +71,7 @@ export default function OurStore({ store }) {
 
             {/* Google-style Location Card */}
             <div className="absolute left-3 top-3 z-10 w-[260px] max-w-[calc(100%-1.5rem)] sm:left-5 sm:top-5 sm:w-auto sm:max-w-[340px]">
-              <div className="relative flex items-start gap-2 rounded-xl bg-white px-3 py-2.5 shadow-[0_4px_18px_rgba(0,0,0,0.18)] transition-transform duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_26px_rgba(0,0,0,0.22)] sm:gap-3 sm:px-4 sm:py-4">
+              <div className="relative flex items-start gap-2 rounded-card bg-white px-3 py-2.5 shadow-[0_4px_18px_rgba(0,0,0,0.18)] transition-transform duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_26px_rgba(0,0,0,0.22)] sm:gap-3 sm:px-4 sm:py-4">
                 {/* Entire card clickable */}
                 <a
                   href={GOOGLE_MAPS_SEARCH_URL}
@@ -146,7 +146,7 @@ export default function OurStore({ store }) {
                   </a>
                 </div>
               </div>
-            </div>in 
+            </div>
           </div>
         </motion.div>
       </div>

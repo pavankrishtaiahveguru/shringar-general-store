@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import AnimatedElement from "@/components/common/AnimatedElement";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import ScrollLink from "@/components/common/ScrollLink";
 import {
   Search,
@@ -18,15 +20,20 @@ import CartDrawer from "@/components/cart/CartDrawer";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useGuestSession } from "@/context/GuestSessionContext";
 import { useCategories } from "@/context/CategoriesContext";
 
 export default function Navbar() {
+  const shouldReduceMotion = useReducedMotionPreference();
   const router = useRouter();
   const { status } = useCustomerAuth();
+  const { guest } = useGuestSession();
   const { categories, status: categoriesStatus } = useCategories();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const mobileMenuTriggerRef = useRef(null);
   const drawerRef = useRef(null);
   const { getCartItemCount, isCartDrawerOpen, openCartDrawer } = useCart();
@@ -34,6 +41,19 @@ export default function Navbar() {
   const cartItemCount = getCartItemCount();
   const wishlistCount = wishlistItems.length;
   const hasWishlistItems = wishlistCount > 0;
+  const isGuestMode = status !== "authenticated" && Boolean(guest);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrolled = window.scrollY > 20;
+      setIsScrolled((current) => (current === scrolled ? current : scrolled));
+    };
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const closeMobileMenu = useCallback(() => {
     setMobileMenuOpen(false);
@@ -155,12 +175,21 @@ export default function Navbar() {
     setSearchOpen(false);
   };
 
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    if (!query) return;
+    setSearchOpen(false);
+    setSearchQuery("");
+    router.push(`/products?search=${encodeURIComponent(query)}`);
+  };
+
   return (
     <>
       <header
         className={`${
           mobileMenuOpen ? "fixed lg:sticky" : "sticky"
-        } left-0 top-0 z-50 w-full bg-[#FCF8F2] text-[#21130D] shadow-[0_1px_12px_rgba(33,19,13,0.08)]`}
+        } left-0 top-0 z-50 w-full text-[#21130D]`}
       >
         {/* =========================================================
           TOP ANNOUNCEMENT BAR
@@ -191,7 +220,13 @@ export default function Navbar() {
         {/* =========================================================
           MAIN NAVBAR
       ========================================================= */}
-        <div className="border-b border-[#E5D8C8]">
+        <div
+          className={`border-b transition-[background-color,backdrop-filter,border-color,box-shadow] duration-300 motion-reduce:transition-none ${
+            isScrolled
+              ? "border-[#E5D8C8]/70 bg-[rgba(252,248,242,0.82)] shadow-[0_4px_18px_rgba(33,19,13,0.08)] backdrop-blur-xl backdrop-saturate-150"
+              : "border-[#E5D8C8] bg-[#FCF8F2]"
+          }`}
+        >
           <div className="mx-auto flex h-[82px] max-w-[1600px] items-center px-5 sm:px-8 lg:px-12">
             {/* =====================================================
               MOBILE MENU BUTTON
@@ -208,10 +243,14 @@ export default function Navbar() {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
                   key={mobileMenuOpen ? "close" : "menu"}
-                  initial={{ rotate: -90, opacity: 0 }}
+                  initial={
+                    shouldReduceMotion ? false : { rotate: -90, opacity: 0 }
+                  }
                   animate={{ rotate: 0, opacity: 1 }}
-                  exit={{ rotate: 90, opacity: 0 }}
-                  transition={{ duration: 0.16 }}
+                  exit={
+                    shouldReduceMotion ? undefined : { rotate: 90, opacity: 0 }
+                  }
+                  transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
                   className="flex items-center justify-center"
                 >
                   {mobileMenuOpen ? (
@@ -232,17 +271,27 @@ export default function Navbar() {
               aria-label="Shringar General Store"
               onClick={closeMobileMenu}
             >
-              <div className="relative h-[76px] w-[clamp(170px,52vw,230px)] shrink-0 sm:h-[82px] sm:w-[250px] md:w-[280px] lg:h-[76px] lg:w-[280px]">
-                {" "}
+              <AnimatedElement
+                animation="scale"
+                trigger="mount"
+                duration={0.8}
+                delay={0.15}
+                whileHover={{ scale: 1.03 }}
+                shimmer
+                shimmerDuration={3000}
+                shimmerInterval={1500}
+                shimmerMask="/logo/logo.png"
+                className="relative h-[76px] w-[clamp(170px,52vw,230px)] shrink-0 sm:h-[82px] sm:w-[250px] md:w-[280px] lg:h-[76px] lg:w-[280px]"
+              >
                 <Image
                   src="/logo/logo.png"
                   alt="Shringar General Store"
                   fill
                   priority
                   sizes="(max-width: 640px) 38vw, (max-width: 1023px) 210px, 240px"
-                  className="object-contain object-center transition-transform duration-300 group-hover:scale-[1.02]"
+                  className="object-contain object-center"
                 />
-              </div>
+              </AnimatedElement>
             </ScrollLink>
 
             {/* =====================================================
@@ -279,7 +328,7 @@ export default function Navbar() {
 
                 {/* Desktop Collections Dropdown */}
                 <div
-                  className={`absolute left-1/2 top-full max-h-[min(70dvh,600px)] w-[280px] -translate-x-1/2 overflow-y-auto border border-[#E5D8C8] bg-[#FCF8F2] p-3 shadow-[0_15px_45px_rgba(33,19,13,0.12)] transition-all duration-200 ${
+                  className={`nav-dropdown-viewport absolute left-1/2 top-full w-[280px] -translate-x-1/2 overflow-y-auto rounded-card border border-[#E5D8C8] bg-[#FCF8F2] p-3 shadow-[0_15px_45px_rgba(33,19,13,0.12)] transition-all duration-200 ${
                     categoryOpen
                       ? "visible translate-y-0 opacity-100"
                       : "invisible -translate-y-2 opacity-0"
@@ -362,10 +411,19 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={navigateToAccount}
-                className="hidden h-11 w-11 items-center justify-center text-[#21130D] transition-colors hover:text-[#C99524] lg:flex"
-                aria-label="Account"
+                title={isGuestMode ? `Guest shopping as ${guest.name}` : "Account"}
+                className="relative hidden h-11 w-11 items-center justify-center text-[#21130D] transition-colors hover:text-[#C99524] lg:flex"
+                aria-label={isGuestMode ? "Guest account options" : "Account"}
               >
                 <UserRound className="h-[21px] w-[21px] stroke-[1.5]" />
+                {isGuestMode && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 bg-[#C99524] px-1 font-sans text-[6px] font-bold leading-3 tracking-[0.08em] text-[#21130D]"
+                  >
+                    GUEST
+                  </span>
+                )}
               </button>
 
               {/* WISHLIST - DESKTOP */}
@@ -430,24 +488,29 @@ export default function Navbar() {
             searchOpen ? "max-h-24 opacity-100" : "max-h-0 opacity-0"
           }`}
         >
-          <div className="mx-auto flex max-w-[900px] items-center gap-3 px-5 py-4">
+          <form
+            onSubmit={submitSearch}
+            className="mx-auto flex max-w-[900px] items-center gap-3 px-5 py-4"
+          >
             <div className="relative flex-1">
               <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A8B7E]" />
 
               <input
                 type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search jewellery, costumes, cosmetics and more..."
-                className="h-12 w-full border border-[#D9C9B8] bg-[#FCF8F2] pl-11 pr-4 font-sans text-sm text-[#21130D] outline-none placeholder:text-[#9A8B7E] focus:border-[#C99524]"
+                className="h-12 w-full rounded-control border border-[#D9C9B8] bg-[#FCF8F2] pl-11 pr-4 font-sans text-sm text-[#21130D] outline-none placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
               />
             </div>
 
             <button
-              type="button"
-              className="h-12 bg-[#21130D] px-6 font-sans text-[11px] font-semibold tracking-[0.14em] text-[#F5EBDD] transition-colors hover:bg-[#C99524] hover:text-[#21130D]"
+              type="submit"
+              className="h-12 rounded-action bg-[#21130D] px-6 font-sans text-[11px] font-semibold tracking-[0.14em] text-[#F5EBDD] transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
             >
               SEARCH
             </button>
-          </div>
+          </form>
         </div>
       </header>
       <AnimatePresence>
@@ -461,7 +524,7 @@ export default function Navbar() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.22 }}
             className="fixed inset-x-0 bottom-0 top-[83.25px] z-[60] bg-[#21130D]/55 lg:hidden"
           />
         )}
@@ -471,11 +534,14 @@ export default function Navbar() {
             id="mobile-navigation-drawer"
             ref={drawerRef}
             aria-label="Mobile navigation drawer"
-            initial={{ x: "-100%" }}
+            initial={shouldReduceMotion ? false : { x: "-100%" }}
             animate={{ x: 0 }}
-            exit={{ x: "-100%" }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-0 left-0 top-[83.25px] z-[70] flex h-[calc(100dvh-83.25px)] w-[70vw] max-w-none flex-col overflow-hidden border-r border-[#E5D8C8] bg-[#FCF8F2] shadow-[12px_0_40px_rgba(33,19,13,0.2)] lg:hidden"
+            exit={shouldReduceMotion ? undefined : { x: "-100%" }}
+            transition={{
+              duration: shouldReduceMotion ? 0 : 0.28,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="mobile-menu-viewport fixed bottom-0 left-0 top-[83.25px] z-[70] flex w-[70vw] max-w-none flex-col overflow-hidden rounded-r-overlay border-r border-[#E5D8C8] bg-[#FCF8F2] shadow-[12px_0_40px_rgba(33,19,13,0.2)] lg:hidden"
           >
             <nav
               className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-5 py-5"
@@ -571,7 +637,7 @@ export default function Navbar() {
                   closeMobileMenu();
                   navigateToAccount();
                 }}
-                className="flex w-full items-center justify-center gap-2 border border-[#D9C9B8] py-3.5 font-sans text-[11px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:border-[#C99524] hover:text-[#C99524]"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-action border border-[#D9C9B8] py-3.5 font-sans text-[11px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:border-[#C99524] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 <UserRound className="h-4 w-4" />
                 ACCOUNT

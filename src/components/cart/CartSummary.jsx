@@ -50,7 +50,7 @@ export default function CartSummary({
       </div>
 
       {/* Free Shipping Note */}
-      <div className="mt-4 border border-[#D9C9B8] bg-[#FCF8F2] px-3 py-2.5 text-center">
+      <div className="mt-4 rounded-control border border-[#D9C9B8] bg-[#FCF8F2] px-3 py-2.5 text-center">
         <p className="font-sans text-[9px] font-medium tracking-[0.08em] text-[#6B5A4E]">
           FREE SHIPPING ABOVE ₹999
         </p>
@@ -62,7 +62,7 @@ export default function CartSummary({
           <Link
             href="/cart"
             onClick={onViewCart}
-            className="flex h-12 w-full items-center justify-center gap-3 border border-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD]"
+            className="flex h-12 w-full items-center justify-center gap-3 rounded-action border border-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
           >
             VIEW CART
             <FiArrowRight className="h-4 w-4" />
@@ -72,7 +72,7 @@ export default function CartSummary({
         <button
           type="button"
           onClick={onCheckout}
-          className="flex h-12 w-full items-center justify-center gap-3 bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+          className="flex h-12 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
         >
           CHECKOUT
           <FiArrowRight className="h-4 w-4" />

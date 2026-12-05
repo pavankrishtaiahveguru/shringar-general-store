@@ -5,8 +5,8 @@ import Link from "next/link";
 import {
   AnimatePresence,
   motion,
-  useReducedMotion,
 } from "framer-motion";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
 import FAQAccordion from "@/components/faq/FAQAccordion";
 
@@ -87,9 +87,11 @@ const faqs = [
   },
 ];
 
-export default function FAQPageContent() {
-  const [activeCategory, setActiveCategory] = useState("All");
-  const reduceMotion = useReducedMotion();
+export default function FAQPageContent({ initialCategory = "All" }) {
+  const [activeCategory, setActiveCategory] = useState(
+    categories.includes(initialCategory) ? initialCategory : "All",
+  );
+  const reduceMotion = useReducedMotionPreference();
   const visibleFAQs =
     activeCategory === "All"
       ? faqs

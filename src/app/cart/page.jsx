@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   FiArrowLeft,
@@ -19,7 +20,12 @@ function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
 }
 
+function isRemoteImage(src) {
+  return typeof src === "string" && /^https?:\/\//i.test(src);
+}
+
 export default function CartPage() {
+  const router = useRouter();
   const {
     cartItems,
     cartCount,
@@ -79,7 +85,7 @@ export default function CartPage() {
              EMPTY CART
           ===================================================== */
           <div className="mx-auto max-w-2xl py-12 text-center sm:py-20">
-            <div className="mx-auto flex h-24 w-24 items-center justify-center border border-[#D9C9B8] bg-[#F5EBDD]">
+            <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-feature border border-[#D9C9B8] bg-[#F5EBDD]">
               <FiShoppingBag className="h-9 w-9 text-[#C99524]" />
             </div>
 
@@ -104,7 +110,7 @@ export default function CartPage() {
 
             <Link
               href="/products"
-              className="group mt-8 inline-flex h-13 items-center gap-4 bg-[#21130D] px-8 font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+              className="group mt-8 inline-flex h-13 items-center gap-4 rounded-action bg-[#21130D] px-8 font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
             >
               EXPLORE COLLECTIONS
               <FiArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -132,7 +138,7 @@ export default function CartPage() {
                     clearCart();
                     toast.success("Cart cleared");
                   }}
-                  className="font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:text-[#C99524]"
+                  className="min-h-10 rounded-action px-3 font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                 >
                   CLEAR CART
                 </button>
@@ -148,15 +154,18 @@ export default function CartPage() {
                       {/* Image */}
                       <Link
                         href={item.href}
-                        className="relative aspect-[4/5] w-full shrink-0 overflow-hidden bg-[#F5EBDD] sm:h-[180px] sm:w-[145px]"
+                        className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-card bg-[#F5EBDD] sm:h-[180px] sm:w-[145px]"
                       >
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          fill
-                          sizes="(max-width: 640px) 100vw, 145px"
-                          className="object-cover transition-transform duration-500 hover:scale-105"
-                        />
+                        {item.image && (
+                          <Image
+                            src={item.image}
+                            alt={item.name}
+                            fill
+                            unoptimized={isRemoteImage(item.image)}
+                            sizes="(max-width: 640px) 100vw, 145px"
+                            className="object-cover transition-transform duration-500 hover:scale-105"
+                          />
+                        )}
                       </Link>
 
                       {/* Details */}
@@ -192,7 +201,7 @@ export default function CartPage() {
                               });
                             }}
                             aria-label={`Remove ${item.name}`}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center text-[#9A8B7E] transition-colors hover:text-[#C99524]"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9A8B7E] transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                           >
                             <FiTrash2 className="h-4 w-4" />
                           </button>
@@ -218,13 +227,13 @@ export default function CartPage() {
                               QUANTITY
                             </span>
 
-                            <div className="flex h-10 items-center border border-[#D9C9B8] bg-[#FCF8F2]">
+                            <div className="flex h-10 items-center overflow-hidden rounded-control border border-[#D9C9B8] bg-[#FCF8F2]">
                               <button
                                 type="button"
                                 onClick={() =>
                                   decreaseQuantity(item.id, item.variant)
                                 }
-                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524]"
+                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C99524]"
                                 aria-label="Decrease quantity"
                               >
                                 <FiMinus className="h-3.5 w-3.5" />
@@ -239,7 +248,7 @@ export default function CartPage() {
                                 onClick={() =>
                                   increaseQuantity(item.id, item.variant)
                                 }
-                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524]"
+                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C99524]"
                                 aria-label="Increase quantity"
                               >
                                 <FiPlus className="h-3.5 w-3.5" />
@@ -258,7 +267,7 @@ export default function CartPage() {
                 ORDER SUMMARY
             =================================================== */}
             <aside className="lg:sticky lg:top-28">
-              <div className="border border-[#E5D8C8] bg-[#F5EBDD] p-6 sm:p-7">
+              <div className="rounded-card border border-[#E5D8C8] bg-[#F5EBDD] p-6 shadow-[0_8px_24px_rgba(74,46,24,0.05)] sm:p-7">
                 <div className="mb-6 flex items-center gap-3">
                   <span className="h-px w-8 bg-[#C99524]" />
 
@@ -301,7 +310,7 @@ export default function CartPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 border border-[#D9C9B8] bg-[#FCF8F2] px-4 py-3 text-center">
+                <div className="mt-5 rounded-control border border-[#D9C9B8] bg-[#FCF8F2] px-4 py-3 text-center">
                   <p className="font-sans text-[9px] font-semibold tracking-[0.08em] text-[#6B5A4E]">
                     FREE SHIPPING ABOVE ₹999
                   </p>
@@ -309,12 +318,8 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    toast.info("Checkout is coming soon", {
-                      description: "Your cart is ready. Checkout will be available soon.",
-                    })
-                  }
-                  className="mt-6 flex h-14 w-full items-center justify-center gap-3 bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+                  onClick={() => router.push("/checkout")}
+                  className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                 >
                   PROCEED TO CHECKOUT
                   <FiArrowRight className="h-4 w-4" />
@@ -322,14 +327,14 @@ export default function CartPage() {
 
                 <Link
                   href="/products"
-                  className="mt-4 flex h-12 w-full items-center justify-center gap-2 border border-[#21130D] font-sans text-[10px] font-bold tracking-[0.18em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD]"
+                  className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-action border border-[#21130D] font-sans text-[10px] font-bold tracking-[0.18em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                 >
                   CONTINUE SHOPPING
                 </Link>
               </div>
 
               {/* Trust */}
-              <div className="mt-5 border border-[#E5D8C8] bg-[#FCF8F2] p-5">
+              <div className="mt-5 rounded-card border border-[#E5D8C8] bg-[#FCF8F2] p-5">
                 <div className="flex gap-3">
                   <FiHeart className="mt-0.5 h-4 w-4 shrink-0 text-[#C99524]" />
 

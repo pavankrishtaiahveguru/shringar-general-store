@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { FaInstagram } from "react-icons/fa";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { FiArrowRight, FiPlay } from "react-icons/fi";
+import { apiRequest } from "@/lib/apiClient";
 
 const instagramProfileUrl = "https://www.instagram.com/shringar.1989/";
 
@@ -15,12 +17,28 @@ function getInstagramEmbedUrl(reelUrl) {
   return `${cleanUrl}/embed/`;
 }
 
-export default function InstagramReels({ reels = [] }) {
+export default function InstagramReels() {
   const [playingReel, setPlayingReel] = useState(null);
-  const shouldReduceMotion = useReducedMotion();
-  const activeReels = reels
-    .filter((reel) => reel.active)
-    .sort((first, second) => first.order - second.order);
+  const [reels, setReels] = useState([]);
+  const shouldReduceMotion = useReducedMotionPreference();
+  useEffect(() => {
+    let active = true;
+    apiRequest("instagram-reels")
+      .then((response) => {
+        if (!active) return;
+        setReels(
+          (response.data?.reels || []).map((reel) => ({
+            ...reel,
+            reelUrl: reel.reel_url,
+          })),
+        );
+      })
+      .catch(() => {
+        if (active) setReels([]);
+      });
+    return () => { active = false; };
+  }, []);
+  const activeReels = reels;
 
   if (activeReels.length === 0) return null;
 

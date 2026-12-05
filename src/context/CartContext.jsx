@@ -8,8 +8,11 @@ import {
   useSyncExternalStore,
   useState,
 } from "react";
-import { getProductById } from "@/data/products";
 import { createLocalStorageStore } from "@/utils/createLocalStorageStore";
+import {
+  createProductSnapshot,
+  isValidProductSnapshot,
+} from "@/utils/catalogProduct";
 
 const CartContext = createContext(null);
 
@@ -17,7 +20,7 @@ function isValidCartEntry(entry) {
   return (
     entry &&
     typeof entry.productId === "string" &&
-    getProductById(entry.productId) &&
+    isValidProductSnapshot(entry.productSnapshot, entry.productId) &&
     (typeof entry.variant === "string" || entry.variant === null) &&
     Number.isInteger(entry.quantity) &&
     entry.quantity > 0
@@ -44,7 +47,12 @@ export function CartProvider({ children }) {
   const closeCartDrawer = useCallback(() => setIsCartDrawerOpen(false), []);
 
   const addToCart = (product, quantity = 1, variant = null) => {
-    const productId = product.id;
+    const productSnapshot = createProductSnapshot(product, variant);
+    if (!productSnapshot) {
+      console.error("Cannot add an invalid product to the cart.");
+      return;
+    }
+    const productId = productSnapshot.id;
     const safeQuantity =
       Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 1;
 
@@ -58,6 +66,8 @@ export function CartProvider({ children }) {
           index === existingIndex
             ? {
                 ...entry,
+                productSnapshot,
+                slug: productSnapshot.slug,
                 quantity: entry.quantity + safeQuantity,
               }
             : entry,
@@ -69,6 +79,8 @@ export function CartProvider({ children }) {
         {
           productId,
           variant,
+          slug: productSnapshot.slug,
+          productSnapshot,
           quantity: safeQuantity,
         },
       ];
@@ -129,8 +141,15 @@ export function CartProvider({ children }) {
     () =>
       entries
         .map((entry) => {
-          const product = getProductById(entry.productId);
-          return product ? { ...product, variant: entry.variant, quantity: entry.quantity } : null;
+          const product = entry.productSnapshot;
+          return product
+            ? {
+                ...product,
+                slug: entry.slug || product.slug,
+                variant: entry.variant,
+                quantity: entry.quantity,
+              }
+            : null;
         })
         .filter(Boolean),
     [entries],

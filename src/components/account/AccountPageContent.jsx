@@ -1,23 +1,22 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import {
   FiArrowLeft,
   FiArrowRight,
   FiArrowUpRight,
-  FiBell,
   FiEdit2,
   FiHeart,
   FiHelpCircle,
   FiLogOut,
   FiMapPin,
   FiPackage,
-  FiSettings,
   FiShoppingBag,
   FiUser,
   FiX,
@@ -25,11 +24,11 @@ import {
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import {
-  clearAuthenticatedUser,
-  getAuthenticatedUserSnapshot,
-  getServerAuthenticatedUserSnapshot,
-  subscribeToAuthenticatedUser,
-} from "@/lib/auth";
+  ApiError,
+  apiRequest,
+} from "@/lib/apiClient";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { normalizeIndianMobile } from "@/lib/auth";
 
 const navigationItems = [
   { id: "profile", label: "Profile", mobileLabel: "Profile", icon: FiUser },
@@ -50,13 +49,6 @@ const navigationItems = [
     icon: FiMapPin,
   },
   {
-    id: "settings",
-    label: "Account Settings",
-    mobileLabel: "Account Settings",
-    compactLabel: "Settings",
-    icon: FiSettings,
-  },
-  {
     id: "support",
     label: "Help & Support",
     mobileLabel: "Help & Support",
@@ -66,20 +58,68 @@ const navigationItems = [
   { id: "logout", label: "Logout", mobileLabel: "Logout", icon: FiLogOut },
 ];
 
-const initialSettings = [
-  { id: "email", label: "Email Notifications", enabled: true },
-  { id: "orders", label: "Order Updates", enabled: true },
-  { id: "marketing", label: "Marketing Communications", enabled: false },
-];
-
 const orderStatusClasses = {
   Delivered: "border-[#C6D9C6] bg-[#EFF6EE] text-[#456B43]",
   Processing: "border-[#E6D5A9] bg-[#FBF5E6] text-[#8B681B]",
   Cancelled: "border-[#E6C7C2] bg-[#FBF0EE] text-[#9A5147]",
 };
 
+const emptyAddress = {
+  label: "Home",
+  recipient_name: "",
+  mobile: "",
+  address_line_1: "",
+  address_line_2: "",
+  city: "",
+  state: "",
+  postal_code: "",
+  country: "India",
+  is_default: false,
+};
+
 function formatPrice(price) {
-  return `₹${price.toLocaleString("en-IN")}`;
+  const amount = Number(price);
+  return Number.isFinite(amount) ? `₹${amount.toLocaleString("en-IN")}` : "—";
+}
+
+function formatStatus(status) {
+  return String(status || "Pending")
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function validateAddress(address) {
+  const recipientName = address.recipient_name.trim().replace(/\s+/g, " ");
+  if (
+    recipientName.length < 2 ||
+    recipientName.length > 120 ||
+    !/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(recipientName)
+  ) {
+    return "Enter a valid recipient name.";
+  }
+  if (!normalizeIndianMobile(address.mobile)) {
+    return "Enter a valid Indian mobile number.";
+  }
+  if (address.address_line_1.trim().length < 3) {
+    return "Enter a delivery address.";
+  }
+  if ((address.address_line_2 || "").trim().length > 500) {
+    return "Address line 2 is too long.";
+  }
+  if (
+    address.city.trim().length < 2 ||
+    address.city.trim().length > 100 ||
+    address.state.trim().length < 2 ||
+    address.state.trim().length > 100
+  ) {
+    return "Enter a valid city and state.";
+  }
+  if (!/^\d{6}$/.test(address.postal_code.trim())) {
+    return "Enter a valid 6-digit pincode.";
+  }
+  return "";
 }
 
 function isRemoteImage(src) {
@@ -89,7 +129,7 @@ function isRemoteImage(src) {
 function AccountPanel({ children, className = "" }) {
   return (
     <section
-      className={`border border-[#E5D8C8] bg-[#FCF8F2] p-5 sm:p-7 lg:p-8 ${className}`}
+      className={`rounded-card border border-[#E5D8C8] bg-[#FCF8F2] p-5 shadow-[0_8px_24px_rgba(74,46,24,0.04)] sm:p-7 lg:p-8 ${className}`}
     >
       {children}
     </section>
@@ -117,84 +157,399 @@ function PanelHeading({ eyebrow, title, description, action }) {
   );
 }
 
-function OutlineButton({ children, onClick, type = "button", className = "" }) {
+function OutlineButton({
+  children,
+  onClick,
+  type = "button",
+  className = "",
+  disabled = false,
+}) {
   return (
     <button
       type={type}
       onClick={onClick}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524] ${className}`}
+      disabled={disabled}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-action border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-wait disabled:opacity-60 ${className}`}
     >
       {children}
     </button>
   );
 }
 
-export default function AccountPageContent({
-  profile: initialProfile,
-  orders,
-  addresses,
-}) {
+export default function AccountPageContent() {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
-  const { cartItems, cartCount, subtotal } = useCart();
-  const { wishlistItems } = useWishlist();
-  const authenticatedUser = useSyncExternalStore(
-    subscribeToAuthenticatedUser,
-    getAuthenticatedUserSnapshot,
-    getServerAuthenticatedUserSnapshot,
-  );
+  const {
+    status: authStatus,
+    customer: authCustomer,
+    error: authError,
+    checkSession,
+    logout: logoutSession,
+  } = useCustomerAuth();
+  const reduceMotion = useReducedMotionPreference();
+  const { cartItems, cartCount, subtotal, clearCart } = useCart();
+  const { wishlistItems, clearWishlist } = useWishlist();
+  const [profile, setProfile] = useState(null);
+  const [profileOverride, setProfileOverride] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [addresses, setAddresses] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [authState, setAuthState] = useState("AUTHENTICATION_LOADING");
   const [activeSection, setActiveSection] = useState("profile");
   const [mobileSection, setMobileSection] = useState(null);
-  const [profileOverride, setProfileOverride] = useState(null);
   const [profileDraft, setProfileDraft] = useState(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [settings, setSettings] = useState(initialSettings);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [addressDraft, setAddressDraft] = useState(emptyAddress);
+  const [addressError, setAddressError] = useState("");
+  const [isAddressFormOpen, setIsAddressFormOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState(null);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [orderDetails, setOrderDetails] = useState(null);
+  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
+  const [orderDetailsError, setOrderDetailsError] = useState("");
+  const isLoggingOut = useRef(false);
+  const profileSubmissionInProgress = useRef(false);
+  const addressSubmissionInProgress = useRef(false);
+  const orderDetailsRequestVersion = useRef(0);
+  const orderDetailsTrigger = useRef(null);
+  const orderDialogRef = useRef(null);
 
-  const authenticatedProfile = useMemo(
-    () => ({
-      ...initialProfile,
-      name: authenticatedUser?.name || initialProfile.name,
-      email: authenticatedUser?.email || initialProfile.email,
-      phone: authenticatedUser?.mobile || initialProfile.phone,
-    }),
-    [authenticatedUser, initialProfile],
-  );
-  const profile = profileOverride || authenticatedProfile;
+  useEffect(() => {
+    let active = true;
 
-  const handleProfileSave = (event) => {
+    const loadAccount = async () => {
+      if (authStatus === "loading") {
+        setAuthState("AUTHENTICATION_LOADING");
+        setIsLoading(true);
+        return;
+      }
+      if (authStatus === "unauthenticated") {
+        if (isLoggingOut.current) {
+          setAuthState("NOT_AUTHENTICATED");
+          setProfile(null);
+          setOrders([]);
+          setAddresses([]);
+          setIsLoading(false);
+          return;
+        }
+        setAuthState("NOT_AUTHENTICATED");
+        setProfile(null);
+        setOrders([]);
+        setAddresses([]);
+        router.replace("/login?redirect=%2Faccount");
+        setIsLoading(false);
+        return;
+      }
+      if (authStatus === "error") {
+        setAuthState("AUTHENTICATION_ERROR");
+        setIsLoading(false);
+        setLoadError(authError || "Unable to check your account session.");
+        return;
+      }
+
+      setAuthState("AUTHENTICATION_LOADING");
+      setIsLoading(true);
+      setLoadError("");
+      try {
+        const profileResult = await apiRequest("customer/profile");
+        if (!active) return;
+
+        const customer = profileResult.data?.customer || authCustomer;
+        setAuthState("AUTHENTICATED");
+        setProfile({
+          name: customer.name,
+          email: customer.email,
+          phone: customer.phone || customer.mobile,
+          account_status: customer.account_status,
+        });
+        setProfileOverride(null);
+
+        const [ordersResult, addressesResult] = await Promise.all([
+          apiRequest("customer/orders"),
+          apiRequest("customer/addresses"),
+        ]);
+        if (!active) return;
+
+        setOrders(
+          (ordersResult.data?.orders || []).map((order) => {
+            const status = order.shipping_status
+              ? order.shipping_status.charAt(0) +
+                order.shipping_status.slice(1).toLowerCase()
+              : "Pending";
+            const date = order.created_at
+              ? new Intl.DateTimeFormat("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                }).format(new Date(order.created_at))
+              : "";
+            const items = Array.isArray(order.items) ? order.items : [];
+            return {
+              id: order.order_number || order.id,
+              orderId: order.id,
+              date,
+              product:
+                items.map((item) => item.product_name).filter(Boolean).join(", ") ||
+                "Order",
+              amount: Number(order.total_amount || 0),
+              status,
+              paymentStatus: order.payment_status,
+            };
+          }),
+        );
+        setAddresses(addressesResult.data?.addresses || []);
+        setLoadError("");
+      } catch (error) {
+        if (!active) return;
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          await checkSession();
+          setAuthState("NOT_AUTHENTICATED");
+          setProfile(null);
+          setOrders([]);
+          setAddresses([]);
+          router.replace("/login?redirect=%2Faccount");
+          return;
+        }
+        setLoadError(error.message || "Unable to load account data.");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    loadAccount();
+    return () => {
+      active = false;
+    };
+  }, [authStatus, authCustomer, authError, checkSession, router]);
+
+  const handleProfileSave = async (event) => {
     event.preventDefault();
-    setProfileOverride(profileDraft);
-    setIsEditingProfile(false);
-    toast.success("Profile updated", {
-      description: "Your demo profile details have been saved.",
-    });
-  };
-
-  const toggleSetting = (setting) => {
-    const enabled = !setting.enabled;
-    setSettings((currentSettings) =>
-      currentSettings.map((currentSetting) =>
-        currentSetting.id === setting.id
-          ? { ...currentSetting, enabled }
-          : currentSetting,
-      ),
-    );
-    toast.success("Settings updated", {
-      description: `${setting.label} ${enabled ? "enabled" : "disabled"}.`,
-    });
-  };
-
-  const handleLogout = () => {
+    if (profileSubmissionInProgress.current) return;
+    profileSubmissionInProgress.current = true;
+    setIsSavingProfile(true);
     try {
-      clearAuthenticatedUser();
-    } catch {
-      toast.error("Unable to sign out. Please try again.");
+      const result = await apiRequest("customer/profile", {
+        method: "PATCH",
+        body: {
+          name: profileDraft.name,
+          mobile: profileDraft.phone.replace(/\D/g, ""),
+        },
+      });
+      const customer = result.data?.customer;
+      const updatedProfile = {
+        name: customer.name,
+        email: customer.email,
+        phone: customer.phone,
+        account_status: customer.account_status,
+      };
+      setProfile(updatedProfile);
+      setProfileOverride(updatedProfile);
+      setProfileDraft(null);
+      setIsEditingProfile(false);
+      toast.success("Profile updated successfully.");
+    } catch (error) {
+      toast.error(error.message || "Unable to update your profile.");
+    } finally {
+      profileSubmissionInProgress.current = false;
+      setIsSavingProfile(false);
+    }
+  };
+
+  const openNewAddressForm = () => {
+    setEditingAddressId(null);
+    setAddressDraft({
+      ...emptyAddress,
+      recipient_name: profile.name,
+      mobile: profile.phone || "",
+      is_default: addresses.length === 0,
+    });
+    setAddressError("");
+    setIsAddressFormOpen(true);
+  };
+
+  const openEditAddressForm = (address) => {
+    setEditingAddressId(address.id);
+    setAddressDraft({
+      ...emptyAddress,
+      ...address,
+      address_line_2: address.address_line_2 || "",
+    });
+    setAddressError("");
+    setIsAddressFormOpen(true);
+  };
+
+  const handleAddressSave = async (event) => {
+    event.preventDefault();
+    if (addressSubmissionInProgress.current) return;
+    const validationError = validateAddress(addressDraft);
+    if (validationError) {
+      setAddressError(validationError);
       return;
     }
 
-    toast.success("Signed out successfully");
-    router.push("/login");
+    addressSubmissionInProgress.current = true;
+    setIsSavingAddress(true);
+    setAddressError("");
+    try {
+      const response = await apiRequest(
+        editingAddressId
+          ? `customer/addresses/${editingAddressId}`
+          : "customer/addresses",
+        {
+          method: editingAddressId ? "PATCH" : "POST",
+          body: {
+            ...addressDraft,
+            recipient_name: addressDraft.recipient_name.trim().replace(/\s+/g, " "),
+            mobile: normalizeIndianMobile(addressDraft.mobile),
+            address_line_1: addressDraft.address_line_1.trim(),
+            address_line_2: addressDraft.address_line_2.trim() || null,
+            city: addressDraft.city.trim(),
+            state: addressDraft.state.trim(),
+            postal_code: addressDraft.postal_code.trim(),
+          },
+        },
+      );
+      const savedAddress = response.data?.address;
+      if (!savedAddress?.id) {
+        throw new ApiError("The saved address was not returned by the server.");
+      }
+      setAddresses((currentAddresses) =>
+        [
+          ...currentAddresses
+            .filter((address) => address.id !== savedAddress.id)
+            .map((address) => ({
+              ...address,
+              is_default: savedAddress.is_default ? false : address.is_default,
+            })),
+          savedAddress,
+        ].sort((left, right) => Number(right.is_default) - Number(left.is_default)),
+      );
+      setAddressDraft({ ...emptyAddress, ...savedAddress });
+      setEditingAddressId(null);
+      setIsAddressFormOpen(false);
+      toast.success(editingAddressId ? "Address updated." : "Address added.");
+    } catch (error) {
+      setAddressError(error.message || "Unable to save the address.");
+    } finally {
+      addressSubmissionInProgress.current = false;
+      setIsSavingAddress(false);
+    }
   };
+
+  const showOrderDetails = async (orderId, trigger) => {
+    orderDetailsTrigger.current = trigger;
+    setSelectedOrderId(orderId);
+    setOrderDetails(null);
+    setOrderDetailsError("");
+    setOrderDetailsLoading(true);
+    const requestVersion = ++orderDetailsRequestVersion.current;
+    try {
+      const response = await apiRequest(`customer/orders/${orderId}`);
+      if (requestVersion !== orderDetailsRequestVersion.current) return;
+      const fetchedOrder = response.data?.order;
+      if (!fetchedOrder) {
+        throw new ApiError("Order details were not returned by the server.");
+      }
+      setOrderDetails(fetchedOrder);
+    } catch (error) {
+      if (requestVersion === orderDetailsRequestVersion.current) {
+        setOrderDetailsError(error.message || "Unable to load order details.");
+      }
+    } finally {
+      if (requestVersion === orderDetailsRequestVersion.current) {
+        setOrderDetailsLoading(false);
+      }
+    }
+  };
+
+  const closeOrderDetails = useCallback(() => {
+    orderDetailsRequestVersion.current += 1;
+    setSelectedOrderId(null);
+    setOrderDetails(null);
+    setOrderDetailsLoading(false);
+    setOrderDetailsError("");
+    orderDetailsTrigger.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedOrderId) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") closeOrderDetails();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    orderDialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedOrderId, closeOrderDetails]);
+
+  const handleLogout = async () => {
+    try {
+      isLoggingOut.current = true;
+      await logoutSession();
+      clearCart();
+      clearWishlist();
+      setProfile(null);
+      setProfileOverride(null);
+      setOrders([]);
+      setAddresses([]);
+      toast.success("Signed out successfully");
+      router.push("/");
+      router.refresh();
+    } catch (error) {
+      toast.error(error.message || "Unable to sign out. Please try again.");
+    }
+  };
+
+  if (isLoading || authState === "AUTHENTICATION_LOADING") {
+    return (
+      <main
+        aria-busy="true"
+        aria-label="Loading account"
+        className="viewport-min-h-60 bg-[#FCF8F2] px-5 py-10 sm:px-8 lg:px-12"
+      >
+        <div className="mx-auto max-w-[1200px]">
+          <div className={`mb-6 h-24 rounded-card bg-[#F5EBDD] ${reduceMotion ? "" : "animate-pulse"}`} />
+          <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+            <div className={`h-64 rounded-card bg-[#F5EBDD] ${reduceMotion ? "" : "animate-pulse"}`} />
+            <div className={`h-80 rounded-card bg-[#F5EBDD] ${reduceMotion ? "" : "animate-pulse"}`} />
+          </div>
+          <span className="sr-only">Loading account details...</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (authState === "NOT_AUTHENTICATED") {
+    return null;
+  }
+
+  if (loadError || !profile) {
+    return (
+      <main className="flex min-h-[60dvh] items-center justify-center bg-[#FCF8F2] px-5">
+        <div className="max-w-md text-center">
+          <p className="font-heading text-2xl text-[#21130D]">Unable to load your account</p>
+          <p className="mt-2 font-sans text-sm text-[#6B5A4E]">
+            {loadError || "Please sign in again."}
+          </p>
+          <OutlineButton
+            onClick={() => window.location.reload()}
+            className="mt-5"
+          >
+            TRY AGAIN
+          </OutlineButton>
+        </div>
+      </main>
+    );
+  }
 
   const initials = profile.name
     .trim()
@@ -206,6 +561,7 @@ export default function AccountPageContent({
   const displayedSection = mobileSection || activeSection;
 
   return (
+    <>
     <main className="min-h-[100dvh] bg-[#FCF8F2] text-[#21130D]">
       <section className="hidden border-b border-[#E5D8C8] bg-[#F5EBDD] md:block">
         <motion.div
@@ -367,7 +723,6 @@ export default function AccountPageContent({
                 <div className="grid gap-4 sm:grid-cols-2">
                   {[
                     { id: "name", label: "Full name", type: "text" },
-                    { id: "email", label: "Email address", type: "email" },
                     { id: "phone", label: "Phone number", type: "tel" },
                   ].map((field) => (
                     <label
@@ -388,14 +743,18 @@ export default function AccountPageContent({
                             [field.id]: event.target.value,
                           }))
                         }
-                        className="mt-2 h-11 w-full border border-[#E5D8C8] bg-white px-3 font-sans text-sm font-normal tracking-normal text-[#21130D] outline-none transition-colors focus:border-[#C99524]"
+                        className="mt-2 h-11 w-full rounded-control border border-[#E5D8C8] bg-white px-3 font-sans text-sm font-normal tracking-normal text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                       />
                     </label>
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  <OutlineButton type="submit" className="border-[#21130D] bg-[#21130D] text-[#FCF8F2] hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]">
-                    SAVE CHANGES
+                  <OutlineButton
+                    type="submit"
+                    disabled={isSavingProfile}
+                    className="border-[#21130D] bg-[#21130D] text-[#FCF8F2] hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
+                  >
+                    {isSavingProfile ? "SAVING..." : "SAVE CHANGES"}
                   </OutlineButton>
                   <OutlineButton
                     onClick={() => {
@@ -455,7 +814,11 @@ export default function AccountPageContent({
               description="A little look back at the pieces you have chosen."
             />
             <div className="divide-y divide-[#E5D8C8]">
-              {orders.map((order) => (
+              {orders.length === 0 ? (
+                <p className="py-4 font-sans text-xs leading-5 text-[#6B5A4E]">
+                  You have no orders yet.
+                </p>
+              ) : orders.map((order) => (
                 <article key={order.id} className="py-5 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -485,10 +848,8 @@ export default function AccountPageContent({
                       </p>
                     </div>
                     <OutlineButton
-                      onClick={() =>
-                        toast.info(
-                          "Order details will be available once order history is connected.",
-                        )
+                      onClick={(event) =>
+                        showOrderDetails(order.orderId, event.currentTarget)
                       }
                       className="w-full sm:w-auto"
                     >
@@ -528,14 +889,16 @@ export default function AccountPageContent({
                       className="flex items-center gap-3 py-3 transition-colors hover:text-[#C99524]"
                     >
                       <div className="relative h-14 w-14 shrink-0 overflow-hidden bg-[#F5EBDD]">
-                        <Image
-                          src={product.image || "/images/product.png"}
-                          alt={product.name}
-                          fill
-                          unoptimized={isRemoteImage(product.image)}
-                          sizes="56px"
-                          className="object-cover"
-                        />
+                        {product.image && (
+                          <Image
+                            src={product.image}
+                            alt={product.name}
+                            fill
+                            unoptimized={isRemoteImage(product.image)}
+                            sizes="56px"
+                            className="object-cover"
+                          />
+                        )}
                       </div>
                       <span className="min-w-0 flex-1 truncate font-heading text-base text-[#21130D]">
                         {product.name}
@@ -610,7 +973,7 @@ export default function AccountPageContent({
               </div>
               <Link
                 href="/cart"
-                className="mt-5 inline-flex min-h-11 w-full items-center justify-between border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524]"
+                className="mt-5 inline-flex min-h-11 w-full items-center justify-between rounded-action border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 VIEW CART
                 <FiArrowRight className="h-4 w-4" />
@@ -624,97 +987,210 @@ export default function AccountPageContent({
               eyebrow="DELIVERY DETAILS"
               title="Saved Addresses"
               description="Your preferred places for receiving Shringar orders."
+              action={
+                <OutlineButton
+                  onClick={openNewAddressForm}
+                  disabled={addresses.length >= 3 && !isAddressFormOpen}
+                >
+                  <FiArrowRight className="h-3.5 w-3.5" />
+                  ADD ADDRESS
+                </OutlineButton>
+              }
             />
+            <p className="mb-4 font-sans text-[10px] text-[#9A8B7E]">
+              {addresses.length} of 3 saved addresses
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              {addresses.map((address) => (
+              {addresses.length === 0 ? (
+                <p className="font-sans text-xs leading-5 text-[#6B5A4E]">
+                  No saved addresses.
+                </p>
+              ) : addresses.map((address) => (
                 <article
                   key={address.id}
-                  className="border border-[#E5D8C8] bg-[#F5EBDD]/60 p-4 sm:p-5"
+                  className="rounded-control border border-[#E5D8C8] bg-[#F5EBDD]/60 p-4 sm:p-5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <span className="inline-flex items-center gap-2 font-sans text-[9px] font-bold tracking-[0.18em] text-[#C99524]">
                       <FiMapPin className="h-3.5 w-3.5" />
-                      {address.label.toUpperCase()}
+                      {(address.label || "Address").toUpperCase()}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toast.info(
-                          "Address editing will be available once account services are connected.",
-                        )
-                      }
-                      className="font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:text-[#C99524]"
-                    >
-                      EDIT
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {address.is_default && (
+                        <span className="rounded-full bg-[#E8D6A9] px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                          DEFAULT
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEditAddressForm(address)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-action px-2 font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                      >
+                        <FiEdit2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        EDIT
+                      </button>
+                    </div>
                   </div>
                   <p className="mt-4 font-heading text-lg text-[#21130D]">
-                    {address.name}
+                    {address.recipient_name}
                   </p>
                   <p className="mt-1 font-sans text-xs leading-5 text-[#6B5A4E]">
-                    {address.address}
+                    {address.address_line_1}
+                    {address.address_line_2 ? (
+                      <>
+                        <br />
+                        {address.address_line_2}
+                      </>
+                    ) : null}
                     <br />
-                    {address.region}
+                    {[address.city, address.state, address.postal_code].filter(Boolean).join(", ")}
                     <br />
                     {address.country}
                   </p>
                 </article>
               ))}
             </div>
-            <OutlineButton
-              onClick={() =>
-                toast.info(
-                  "Address management will be available once account services are connected.",
-                )
-              }
-              className="mt-4 w-full sm:w-auto"
-            >
-              ADD NEW ADDRESS
-              <FiArrowRight className="h-3.5 w-3.5" />
-            </OutlineButton>
-          </AccountPanel>
-          )}
-
-          {displayedSection === "settings" && (
-          <AccountPanel>
-            <PanelHeading
-              eyebrow="YOUR PREFERENCES"
-              title="Account Settings"
-              description="Choose the updates you would like to receive from us."
-            />
-            <div className="divide-y divide-[#E5D8C8]">
-              {settings.map((setting) => (
-                <div
-                  key={setting.id}
-                  className="flex min-h-16 items-center justify-between gap-4 py-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <FiBell className="h-4 w-4 shrink-0 text-[#C99524]" />
-                    <span className="font-sans text-xs font-medium text-[#21130D]">
-                      {setting.label}
-                    </span>
+            {isAddressFormOpen && (
+              <form
+                onSubmit={handleAddressSave}
+                noValidate
+                className="mt-6 rounded-card border border-[#E5D8C8] bg-[#F5EBDD]/50 p-4 sm:p-6"
+              >
+                <div className="mb-5 flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="font-heading text-xl text-[#21130D]">
+                      {editingAddressId ? "Edit address" : "Add a new address"}
+                    </h3>
+                    <p className="mt-1 font-sans text-xs leading-5 text-[#6B5A4E]">
+                      This address can be selected for your next order.
+                    </p>
                   </div>
                   <button
                     type="button"
-                    role="switch"
-                    aria-checked={setting.enabled}
-                    aria-label={setting.label}
-                    onClick={() => toggleSetting(setting)}
-                    className={`relative h-6 w-11 shrink-0 border transition-colors duration-300 ${
-                      setting.enabled
-                        ? "border-[#C99524] bg-[#C99524]"
-                        : "border-[#C9C1B8] bg-[#E8E2DA]"
-                    }`}
+                    onClick={() => {
+                      setIsAddressFormOpen(false);
+                      setEditingAddressId(null);
+                      setAddressError("");
+                    }}
+                    aria-label="Close address form"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C99524]"
                   >
-                    <span
-                      className={`absolute top-0.5 h-4 w-4 bg-white transition-transform duration-300 ${
-                        setting.enabled ? "translate-x-[22px]" : "translate-x-0.5"
-                      }`}
-                    />
+                    <FiX aria-hidden="true" className="h-4 w-4" />
                   </button>
                 </div>
-              ))}
-            </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {[
+                    ["recipient_name", "Full name", "text", 120],
+                    ["mobile", "Mobile number", "tel", 16],
+                    ["address_line_1", "Address line 1", "text", 500],
+                    ["address_line_2", "Address line 2 / landmark", "text", 500],
+                    ["city", "City", "text", 100],
+                    ["state", "State", "text", 100],
+                    ["postal_code", "Pincode", "text", 6],
+                    ["country", "Country", "text", 100],
+                  ].map(([field, label, type, maxLength]) => (
+                    <label
+                      key={field}
+                      htmlFor={`account-address-${field}`}
+                      className={`block font-sans text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E] ${
+                        field.startsWith("address_line") ? "sm:col-span-2" : ""
+                      }`}
+                    >
+                      {label.toUpperCase()}
+                      <input
+                        id={`account-address-${field}`}
+                        name={field}
+                        type={type}
+                        maxLength={maxLength}
+                        inputMode={field === "postal_code" ? "numeric" : undefined}
+                        autoComplete={
+                          field === "postal_code"
+                            ? "postal-code"
+                            : field === "recipient_name"
+                              ? "name"
+                              : field === "mobile"
+                                ? "tel"
+                                : undefined
+                        }
+                        required={field !== "address_line_2"}
+                        value={addressDraft[field] || ""}
+                        onChange={(event) => {
+                          const value =
+                            field === "postal_code"
+                              ? event.target.value.replace(/\D/g, "")
+                              : event.target.value;
+                          setAddressDraft((current) => ({
+                            ...current,
+                            [field]: value,
+                          }));
+                          setAddressError("");
+                        }}
+                        className="mt-2 h-11 w-full rounded-control border border-[#E5D8C8] bg-white px-3 font-sans text-sm font-normal tracking-normal text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
+                      />
+                    </label>
+                  ))}
+                  <label
+                    htmlFor="account-address-label"
+                    className="block font-sans text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]"
+                  >
+                    ADDRESS LABEL
+                    <select
+                      id="account-address-label"
+                      value={addressDraft.label}
+                      onChange={(event) =>
+                        setAddressDraft((current) => ({
+                          ...current,
+                          label: event.target.value,
+                        }))
+                      }
+                      className="mt-2 h-11 w-full rounded-control border border-[#E5D8C8] bg-white px-3 font-sans text-sm font-normal tracking-normal text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
+                    >
+                      <option value="Home">Home</option>
+                      <option value="Work">Work</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </label>
+                  <label className="flex min-h-11 items-center gap-3 self-end rounded-control border border-[#E5D8C8] bg-white px-3 font-sans text-xs text-[#6B5A4E]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(addressDraft.is_default)}
+                      onChange={(event) =>
+                        setAddressDraft((current) => ({
+                          ...current,
+                          is_default: event.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 accent-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                    />
+                    Set as default address
+                  </label>
+                </div>
+                {addressError && (
+                  <p role="alert" className="mt-4 font-sans text-xs text-[#A65346]">
+                    {addressError}
+                  </p>
+                )}
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <OutlineButton
+                    type="submit"
+                    disabled={isSavingAddress}
+                    className="border-[#21130D] bg-[#21130D] text-[#FCF8F2] hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
+                  >
+                    {isSavingAddress ? "SAVING..." : "SAVE ADDRESS"}
+                  </OutlineButton>
+                  <OutlineButton
+                    onClick={() => {
+                      setIsAddressFormOpen(false);
+                      setEditingAddressId(null);
+                      setAddressError("");
+                    }}
+                    disabled={isSavingAddress}
+                  >
+                    CANCEL
+                  </OutlineButton>
+                </div>
+              </form>
+            )}
           </AccountPanel>
           )}
 
@@ -728,14 +1204,14 @@ export default function AccountPageContent({
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/contact"
-                className="inline-flex min-h-12 flex-1 items-center justify-between gap-3 bg-[#21130D] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#FCF8F2] transition-colors hover:bg-[#C99524] hover:text-[#21130D]"
+                className="inline-flex min-h-12 flex-1 items-center justify-between gap-3 rounded-action bg-[#21130D] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#FCF8F2] transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 CONTACT US
                 <FiArrowUpRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/faq"
-                className="inline-flex min-h-12 flex-1 items-center justify-between gap-3 border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524]"
+                className="inline-flex min-h-12 flex-1 items-center justify-between gap-3 rounded-action border border-[#D9C9B8] px-4 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors hover:border-[#C99524] hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 FAQ
                 <FiArrowUpRight className="h-4 w-4" />
@@ -748,5 +1224,154 @@ export default function AccountPageContent({
         </div>
       </div>
     </main>
+    {selectedOrderId && (
+      <div
+        className="fixed inset-0 z-[100] flex items-end justify-center bg-[#21130D]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeOrderDetails();
+        }}
+      >
+        <section
+          ref={orderDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="account-order-dialog-title"
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (event.key !== "Tab") return;
+            const focusable = event.currentTarget.querySelectorAll(
+              'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+            );
+            if (!focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          }}
+          className="viewport-max-h-90 w-full overflow-y-auto rounded-t-overlay bg-[#FCF8F2] p-5 shadow-[0_20px_70px_rgba(0,0,0,0.28)] outline-none sm:max-w-2xl sm:rounded-overlay sm:p-7"
+        >
+          <div className="mb-5 flex items-start justify-between gap-4 border-b border-[#E5D8C8] pb-4">
+            <div className="min-w-0">
+              <p className="font-sans text-[9px] font-bold tracking-[0.22em] text-[#C99524]">
+                ORDER DETAILS
+              </p>
+              <h2
+                id="account-order-dialog-title"
+                className="mt-1 break-words font-heading text-2xl text-[#21130D]"
+              >
+                {orderDetails?.order_number || "Your order"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={closeOrderDetails}
+              aria-label="Close order details"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E5D8C8] text-[#6B5A4E] transition-colors hover:bg-[#F5EBDD] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C99524]"
+            >
+              <FiX aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+          {orderDetailsLoading ? (
+            <div
+              aria-live="polite"
+              className={`h-48 rounded-card bg-[#F5EBDD] ${reduceMotion ? "" : "animate-pulse"}`}
+            >
+              <span className="sr-only">Loading order details...</span>
+            </div>
+          ) : orderDetailsError ? (
+            <div className="py-6 text-center">
+              <p role="alert" className="font-sans text-sm text-[#A65346]">
+                {orderDetailsError}
+              </p>
+              <OutlineButton
+                onClick={() =>
+                  showOrderDetails(selectedOrderId, orderDetailsTrigger.current)
+                }
+                className="mt-4"
+              >
+                TRY AGAIN
+              </OutlineButton>
+            </div>
+          ) : orderDetails ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[
+                  ["ORDER STATUS", orderDetails.shipping_status],
+                  ["PAYMENT STATUS", orderDetails.payment_status],
+                  ["ORDER TOTAL", formatPrice(orderDetails.total_amount)],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="rounded-control border border-[#E5D8C8] bg-white p-3"
+                  >
+                    <p className="font-sans text-[8px] font-bold tracking-[0.16em] text-[#9A8B7E]">
+                      {label}
+                    </p>
+                    <p className="mt-1 font-sans text-sm font-semibold text-[#21130D]">
+                      {label === "ORDER TOTAL" ? value : formatStatus(value)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-6">
+                <h3 className="font-heading text-lg text-[#21130D]">
+                  Items in this order
+                </h3>
+                <div className="mt-2 divide-y divide-[#E5D8C8] border-y border-[#E5D8C8]">
+                  {(orderDetails.items || []).map((item, index) => (
+                    <div
+                      key={`${item.product_id || item.product_name}-${index}`}
+                      className="flex items-start justify-between gap-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-words font-sans text-sm font-medium text-[#21130D]">
+                          {item.product_name}
+                        </p>
+                        {item.variant_name && (
+                          <p className="mt-1 font-sans text-xs text-[#6B5A4E]">
+                            {item.variant_name}
+                          </p>
+                        )}
+                        <p className="mt-1 font-sans text-[10px] text-[#9A8B7E]">
+                          Quantity: {item.quantity}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-sans text-sm font-semibold text-[#21130D]">
+                        {formatPrice(item.line_total)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {orderDetails.shipping_address && (
+                <div className="mt-5 rounded-control bg-[#F5EBDD]/70 p-4">
+                  <h3 className="font-sans text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]">
+                    DELIVERY ADDRESS
+                  </h3>
+                  <p className="mt-2 font-sans text-xs leading-5 text-[#21130D]">
+                    {[
+                      orderDetails.shipping_address.recipient_name,
+                      orderDetails.shipping_address.address_line_1,
+                      orderDetails.shipping_address.address_line_2,
+                      orderDetails.shipping_address.city,
+                      orderDetails.shipping_address.state,
+                      orderDetails.shipping_address.postal_code,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                </div>
+              )}
+            </>
+          ) : null}
+        </section>
+      </div>
+    )}
+    </>
   );
 }

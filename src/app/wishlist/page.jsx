@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   FiArrowLeft,
@@ -17,7 +18,12 @@ function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
 }
 
+function isRemoteImage(src) {
+  return typeof src === "string" && /^https?:\/\//i.test(src);
+}
+
 export default function WishlistPage() {
+  const router = useRouter();
   const { addToCart } = useCart();
   const { wishlistItems, removeFromWishlist, clearWishlist } = useWishlist();
 
@@ -27,6 +33,11 @@ export default function WishlistPage() {
   };
 
   const handleAddToCart = (product) => {
+    if (product.variants?.length) {
+      router.push(`/product/${encodeURIComponent(product.slug)}`);
+      return;
+    }
+
     addToCart(product);
     toast.success("Added to cart", {
       description: `${product.name} has been added to your cart.`,
@@ -85,7 +96,7 @@ export default function WishlistPage() {
                   clearWishlist();
                   toast.success("Wishlist cleared");
                 }}
-                className="flex w-fit items-center gap-2 font-sans text-[10px] font-bold tracking-[0.16em] text-[#6B5A4E] transition-colors hover:text-[#C99524]"
+                className="flex min-h-11 w-fit items-center gap-2 rounded-action px-3 font-sans text-[10px] font-bold tracking-[0.16em] text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 <FiTrash2 className="h-3.5 w-3.5" />
                 CLEAR WISHLIST
@@ -97,16 +108,19 @@ export default function WishlistPage() {
               {wishlistItems.map((product) => (
                 <article key={product.id} className="group">
                   {/* Image */}
-                  <div className="relative overflow-hidden bg-[#F5EBDD]">
+                  <div className="relative overflow-hidden rounded-card bg-[#F5EBDD] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
                     <Link href={product.href} className="block">
                       <div className="relative aspect-[4/5] overflow-hidden">
-                        <Image
-                          src={product.image}
-                          alt={product.name}
-                          fill
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 25vw"
-                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
+                        {product.image && (
+                          <Image
+                            src={product.image}
+                            alt={product.name}
+                            fill
+                            unoptimized={isRemoteImage(product.image)}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 25vw"
+                            className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
+                        )}
 
                         <div className="absolute inset-0 bg-[#21130D]/0 transition-colors duration-500 group-hover:bg-[#21130D]/10" />
                       </div>
@@ -114,7 +128,7 @@ export default function WishlistPage() {
 
                     {/* Badge */}
                     {product.badge && (
-                      <span className="absolute left-3 top-3 bg-[#21130D] px-3 py-1.5 font-sans text-[8px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4">
+                      <span className="absolute left-3 top-3 rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[8px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4">
                         {product.badge}
                       </span>
                     )}
@@ -124,7 +138,7 @@ export default function WishlistPage() {
                       type="button"
                       onClick={() => handleRemove(product)}
                       aria-label={`Remove ${product.name} from wishlist`}
-                      className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center bg-[#FCF8F2]/95 text-[#21130D] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] sm:right-4 sm:top-4 sm:h-10 sm:w-10"
+                      className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#FCF8F2]/95 text-[#21130D] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] sm:right-4 sm:top-4"
                     >
                       <FiHeart className="h-4 w-4 fill-current" />
                     </button>
@@ -137,7 +151,7 @@ export default function WishlistPage() {
                         event.stopPropagation();
                         handleAddToCart(product);
                       }}
-                      className="absolute bottom-0 left-0 right-0 flex h-12 translate-y-0 items-center justify-center gap-2 bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 md:translate-y-full md:group-hover:translate-y-0"
+                      className="absolute bottom-0 left-0 right-0 flex h-12 translate-y-0 items-center justify-center gap-2 rounded-b-card bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E7B83E] md:translate-y-full md:group-hover:translate-y-0"
                     >
                       <FiShoppingBag className="h-4 w-4" />
                       ADD TO CART
@@ -161,9 +175,11 @@ export default function WishlistPage() {
                         {formatPrice(product.price)}
                       </span>
 
-                      <span className="font-sans text-xs text-[#9A8B7E] line-through">
-                        {formatPrice(product.originalPrice)}
-                      </span>
+                      {product.originalPrice > product.price && (
+                        <span className="font-sans text-xs text-[#9A8B7E] line-through">
+                          {formatPrice(product.originalPrice)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -175,7 +191,7 @@ export default function WishlistPage() {
              EMPTY WISHLIST
           ===================================================== */
           <div className="mx-auto max-w-2xl py-12 text-center sm:py-20">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center border border-[#D9C9B8] bg-[#F5EBDD]">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-feature border border-[#D9C9B8] bg-[#F5EBDD]">
               <FiHeart className="h-8 w-8 text-[#C99524]" />
             </div>
 
@@ -200,7 +216,7 @@ export default function WishlistPage() {
 
             <Link
               href="/products"
-              className="group mt-8 inline-flex h-13 items-center gap-4 bg-[#21130D] px-8 font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+              className="group mt-8 inline-flex h-13 items-center gap-4 rounded-action bg-[#21130D] px-8 font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
             >
               EXPLORE COLLECTIONS
               <FiArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />

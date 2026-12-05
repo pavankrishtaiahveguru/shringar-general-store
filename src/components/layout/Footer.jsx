@@ -11,33 +11,7 @@ import {
   FiArrowUpRight,
 } from "react-icons/fi";
 import DevelopedByStaffArc from "../common/DevelopedByStaffArc";
-
-const shopLinks = [
-  {
-    name: "Imitation Jewellery",
-    href: "/category/imitation-jewellery",
-  },
-  {
-    name: "Baby Cradles",
-    href: "/category/baby-cradles",
-  },
-  {
-    name: "Fancy Costumes",
-    href: "/category/fancy-costumes",
-  },
-  {
-    name: "Cosmetics",
-    href: "/category/cosmetics",
-  },
-  {
-    name: "General Store",
-    href: "/category/general-store",
-  },
-  {
-    name: "Glass Bangles",
-    href: "/category/glass-bangles",
-  },
-];
+import { useCategories } from "@/context/CategoriesContext";
 
 const companyLinks = [
   {
@@ -54,15 +28,17 @@ const companyLinks = [
   },
   {
     name: "Shipping & Delivery",
-    href: "/shipping",
+    href: "/faq?category=Shipping%20%26%20Delivery",
   },
   {
     name: "Returns & Exchanges",
-    href: "/returns",
+    href: "/faq?category=Returns%20%26%20Exchanges",
   },
 ];
 
 export default function Footer() {
+  const { categories, status: categoriesStatus } = useCategories();
+
   return (
     <footer className="bg-[#21130D] text-[#F5EBDD]">
       {/* Brand Statement */}
@@ -137,36 +113,41 @@ export default function Footer() {
             </p>
 
             {/* Social Media */}
-            <div className="mt-7 flex items-center gap-3">
+            <div className="mt-7 flex flex-col items-start gap-3">
               <a
                 href="https://www.instagram.com/shringar.fancy.costumes/"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Shringar Fancy Costumes Instagram"
-                className="flex h-10 w-10 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
+                aria-label="Open @shringar.fancy.costumes Instagram profile"
+                className="group inline-flex min-h-10 items-center gap-3 whitespace-nowrap font-sans text-sm text-[#D9B76A] transition-colors duration-300 hover:text-[#F5EBDD]"
               >
-                <FaInstagram className="h-4 w-4" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 group-hover:border-[#C99524] group-hover:bg-[#C99524] group-hover:text-[#21130D]">
+                  <FaInstagram className="h-4 w-4" />
+                </span>
+                <span>@shringar.fancy.costumes</span>
               </a>
 
-              <a
-                href="https://www.instagram.com/shringar.1989/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Shringar 1989 Instagram"
-                className="flex h-10 w-10 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
-              >
-                <FaInstagram className="h-4 w-4" />
-              </a>
+              <div className="flex items-center gap-3">
+                <a
+                  href="https://www.instagram.com/shringar.1989/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open @shringar.1989 Instagram profile"
+                  className="flex h-10 w-10 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
+                >
+                  <FaInstagram className="h-4 w-4" />
+                </a>
 
-              <a
-                href="https://www.instagram.com/shringar.jewellery.kmr/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Shringar Jewellery Instagram"
-                className="flex h-10 w-10 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
-              >
-                <FaInstagram className="h-4 w-4" />
-              </a>
+                <a
+                  href="https://www.instagram.com/shringar.jewellery.kmr/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open @shringar.jewellery.kmr Instagram profile"
+                  className="flex h-10 w-10 items-center justify-center border border-[#C99524]/30 text-[#D9B76A] transition-all duration-300 hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D]"
+                >
+                  <FaInstagram className="h-4 w-4" />
+                </a>
+              </div>
             </div>
           </div>
 
@@ -177,17 +158,31 @@ export default function Footer() {
             </h3>
 
             <ul className="space-y-3">
-              {shopLinks.map((link) => (
-                <li key={link.href}>
+              {categories.map((category) => (
+                <li key={category.id}>
                   <ScrollLink
-                    href={link.href}
+                    href={`/category/${category.slug}`}
                     className="group inline-flex items-center gap-2 font-sans text-sm text-[#C9B9AA] transition-colors hover:text-[#F5EBDD]"
                   >
                     <span className="h-px w-0 bg-[#C99524] transition-all duration-300 group-hover:w-4" />
-                    {link.name}
+                    {category.name}
                   </ScrollLink>
                 </li>
               ))}
+              {categories.length === 0 && (
+                <li
+                  role={
+                    categoriesStatus === "error" ? "alert" : "status"
+                  }
+                  className="font-sans text-sm text-[#C9B9AA]"
+                >
+                  {categoriesStatus === "loading"
+                    ? "Loading collections..."
+                    : categoriesStatus === "error"
+                      ? "Collections are unavailable right now."
+                      : "No active collections are available."}
+                </li>
+              )}
             </ul>
           </div>
 

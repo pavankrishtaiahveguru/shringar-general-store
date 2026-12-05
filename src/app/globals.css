@@ -56,6 +56,14 @@
   --font-heading: var(--font-bodoni-moda);
 }
 
+@theme {
+  --radius-control: 0.75rem;
+  --radius-action: 0.875rem;
+  --radius-card: 1.125rem;
+  --radius-feature: 1.375rem;
+  --radius-overlay: 1.5rem;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -66,9 +74,98 @@ html {
 
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body);
+}
+
+.customer-storefront {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex: 1;
+  flex-direction: column;
+}
+
+.customer-storefront button:not([class*="rounded-"]) {
+  border-radius: var(--radius-action);
+}
+
+.customer-storefront
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-radius: var(--radius-control);
+}
+
+.customer-storefront
+  :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #C99524;
+  outline-offset: 2px;
+}
+
+.home-hero-viewport {
+  height: 75vh;
+  height: 75svh;
+}
+
+.viewport-h {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.viewport-min-h-60 {
+  min-height: 60vh;
+  min-height: 60dvh;
+}
+
+.viewport-max-h-90 {
+  max-height: 90vh;
+  max-height: 90dvh;
+}
+
+.mobile-menu-viewport {
+  height: calc(100vh - 83.25px);
+  height: calc(100dvh - 83.25px);
+}
+
+.nav-dropdown-viewport {
+  max-height: min(70vh, 600px);
+  max-height: min(70dvh, 600px);
+}
+
+@media (min-width: 640px) {
+  .home-hero-viewport {
+    height: 72vh;
+    height: 72svh;
+  }
+}
+
+@media (min-width: 1024px) {
+  .home-hero-viewport {
+    height: 78vh;
+    height: 78svh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .customer-storefront *,
+  .customer-storefront *::before,
+  .customer-storefront *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .customer-storefront [style] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 h1,

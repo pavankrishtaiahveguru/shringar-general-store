@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { FiChevronLeft, FiChevronRight, FiArrowRight } from "react-icons/fi";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { useEffect, useState } from "react";
 
 const slideVariants = {
@@ -29,7 +29,7 @@ export default function CategoryHero({ category, banners = [] }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotionPreference();
 
   useEffect(() => {
     if (banners.length < 2 || isPaused || shouldReduceMotion) return undefined;
@@ -62,6 +62,12 @@ export default function CategoryHero({ category, banners = [] }) {
     }
   };
 
+  const scrollToProducts = () =>
+    document.getElementById("category-products")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+
   if (banners.length === 0) {
     return (
       <section className="relative overflow-hidden bg-[#21130D] text-[#FCF8F2]">
@@ -81,13 +87,20 @@ export default function CategoryHero({ category, banners = [] }) {
           <p className="mt-6 max-w-xl font-sans text-sm leading-7 text-[#F5EBDD]/75 sm:text-base">
             {category.description}
           </p>
+          <button
+            type="button"
+            onClick={scrollToProducts}
+            className="group mt-7 inline-flex h-12 items-center gap-3 rounded-lg bg-[#C99524] px-6 font-sans text-[10px] font-bold tracking-[0.18em] text-[#21130D] transition-colors hover:bg-[#E7B83E] sm:mt-9 sm:px-7"
+          >
+            SHOP NOW
+            <FiArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+          </button>
         </motion.div>
       </section>
     );
   }
 
   const banner = banners[activeIndex] || banners[0];
-  const bannerHref = banner.buttonHref || `/category/${category.slug}`;
 
   return (
     <section
@@ -171,13 +184,14 @@ export default function CategoryHero({ category, banners = [] }) {
                 {banner.description}
               </p>
 
-              <Link
-                href={bannerHref}
-                className="group mt-7 inline-flex h-12 items-center gap-3 bg-[#C99524] px-6 font-sans text-[10px] font-bold tracking-[0.18em] text-[#21130D] transition-colors hover:bg-[#E7B83E] sm:mt-9 sm:px-7"
+              <button
+                type="button"
+                onClick={scrollToProducts}
+                className="group mt-7 inline-flex h-12 items-center gap-3 rounded-lg bg-[#C99524] px-6 font-sans text-[10px] font-bold tracking-[0.18em] text-[#21130D] transition-colors hover:bg-[#E7B83E] sm:mt-9 sm:px-7"
               >
-                {banner.buttonText}
+                SHOP NOW
                 <FiArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Link>
+              </button>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -219,7 +233,7 @@ export default function CategoryHero({ category, banners = [] }) {
                 type="button"
                 onClick={() => navigateTo(activeIndex - 1)}
                 aria-label="Previous banner"
-                className="flex h-10 w-10 items-center justify-center border border-[#F5EBDD]/40 text-[#F5EBDD] transition-colors hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D] sm:h-11 sm:w-11"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5EBDD]/40 text-[#F5EBDD] transition-colors hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D] sm:h-11 sm:w-11"
               >
                 <FiChevronLeft className="h-5 w-5" />
               </button>
@@ -227,7 +241,7 @@ export default function CategoryHero({ category, banners = [] }) {
                 type="button"
                 onClick={() => navigateTo(activeIndex + 1)}
                 aria-label="Next banner"
-                className="flex h-10 w-10 items-center justify-center border border-[#F5EBDD]/40 text-[#F5EBDD] transition-colors hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D] sm:h-11 sm:w-11"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5EBDD]/40 text-[#F5EBDD] transition-colors hover:border-[#C99524] hover:bg-[#C99524] hover:text-[#21130D] sm:h-11 sm:w-11"
               >
                 <FiChevronRight className="h-5 w-5" />
               </button>

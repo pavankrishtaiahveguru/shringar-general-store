@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import { FiHeart, FiShoppingBag } from "react-icons/fi";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { toast } from "sonner";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -19,17 +21,18 @@ function isRemoteImage(src) {
 
 export default function CategoryProducts({
   category,
-  products = category.products,
+  products = [],
   selectedSubcategory = null,
 }) {
+  const router = useRouter();
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotionPreference();
 
   return (
     <section
       id="category-products"
-      className="bg-[#FCF8F2] pb-14 pt-5 sm:pb-20 sm:pt-6 lg:pb-24 lg:pt-8"
+      className="scroll-mt-24 bg-[#FCF8F2] pb-14 pt-5 sm:scroll-mt-32 sm:pb-20 sm:pt-6 lg:pb-24 lg:pt-8"
     >
       <div className="mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12">
         <div className="mb-9 flex flex-col gap-5 border-b border-[#E5D8C8] pb-7 sm:mb-12 sm:flex-row sm:items-end sm:justify-between">
@@ -72,7 +75,7 @@ export default function CategoryProducts({
             }}
             className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 sm:gap-y-12 md:grid-cols-3 lg:grid-cols-4"
           >
-            {products.map((product) => {
+            {products.map((product, productIndex) => {
               const isWishlisted = isInWishlist(product.id);
               const productHref =
                 product.href || `/product/${product.slug}`;
@@ -95,27 +98,30 @@ export default function CategoryProducts({
                   transition={{ duration: shouldReduceMotion ? 0 : 0.35 }}
                   className="group min-w-0"
                 >
-                  <div className="relative overflow-hidden bg-[#F5EBDD]">
+                  <div className="relative overflow-hidden rounded-card bg-[#F5EBDD] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
                     <Link
                       href={productHref}
                       aria-label={`View ${product.name}`}
                       className="block"
                     >
                       <div className="relative aspect-[4/5] overflow-hidden">
-                        <Image
-                          src={product.image || "/images/product.png"}
-                          alt={product.name}
-                          fill
-                          unoptimized={isRemoteImage(product.image)}
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
+                        {product.image && (
+                          <Image
+                            src={product.image}
+                            alt={product.name}
+                            fill
+                            priority={productIndex === 0}
+                            unoptimized={isRemoteImage(product.image)}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
+                        )}
                         <div className="absolute inset-0 bg-[#21130D]/0 transition-colors duration-500 group-hover:bg-[#21130D]/10" />
                       </div>
                     </Link>
 
                     {product.badge && (
-                      <span className="absolute left-3 top-3 bg-[#21130D] px-2.5 py-1.5 font-sans text-[7px] font-bold tracking-[0.14em] text-[#F5EBDD] sm:left-4 sm:top-4 sm:px-3 sm:text-[8px]">
+                      <span                       className="absolute left-3 top-3 rounded-full bg-[#21130D] px-2.5 py-1.5 font-sans text-[7px] font-bold tracking-[0.14em] text-[#F5EBDD] sm:left-4 sm:top-4 sm:px-3 sm:text-[8px]">
                         {product.badge}
                       </span>
                     )}
@@ -139,7 +145,7 @@ export default function CategoryProducts({
                       }}
                       aria-label={`${isWishlisted ? "Remove" : "Add"} ${product.name} ${isWishlisted ? "from" : "to"} wishlist`}
                       aria-pressed={isWishlisted}
-                      className={`absolute right-3 top-3 flex h-10 w-10 items-center justify-center bg-[#FCF8F2]/95 transition-colors hover:bg-[#C99524] sm:right-4 sm:top-4 ${
+                      className={`absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#FCF8F2]/95 transition-colors hover:bg-[#C99524] sm:right-4 sm:top-4 ${
                         isWishlisted ? "text-[#C99524]" : "text-[#21130D]"
                       }`}
                     >
@@ -154,13 +160,17 @@ export default function CategoryProducts({
                       onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
+                        if (product.variants?.length) {
+                          router.push(productHref);
+                          return;
+                        }
                         addToCart(product);
                         toast.success("Added to cart", {
                           description: `${product.name} has been added to your cart.`,
                         });
                       }}
                       aria-label={`Add ${product.name} to cart`}
-                      className="absolute bottom-0 left-0 right-0 flex h-11 items-center justify-center gap-2 bg-[#21130D] font-sans text-[8px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 md:h-12 md:translate-y-full md:text-[9px] md:group-hover:translate-y-0"
+                      className="absolute bottom-0 left-0 right-0 flex h-11 items-center justify-center gap-2 rounded-b-card bg-[#21130D] font-sans text-[8px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 md:h-12 md:text-[9px] min-[1025px]:translate-y-full min-[1025px]:group-hover:translate-y-0"
                     >
                       <FiShoppingBag className="h-3.5 w-3.5 md:h-4 md:w-4" />
                       ADD TO CART

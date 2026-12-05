@@ -6,8 +6,11 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { getProductById } from "@/data/products";
 import { createLocalStorageStore } from "@/utils/createLocalStorageStore";
+import {
+  createProductSnapshot,
+  isValidProductSnapshot,
+} from "@/utils/catalogProduct";
 
 const WishlistContext = createContext(null);
 
@@ -19,45 +22,72 @@ const wishlistStore = createLocalStorageStore(
       return [];
     }
 
-    return [...new Set(value)].filter(
-      (productId) =>
-        typeof productId === "string" && getProductById(productId),
-    );
+    const records = new Map();
+    for (const entry of value) {
+      if (
+        entry &&
+        typeof entry === "object" &&
+        isValidProductSnapshot(entry.productSnapshot, entry.id)
+      ) {
+        records.set(entry.id, entry);
+      }
+    }
+    return [...records.values()];
   },
 );
 
 export function WishlistProvider({ children }) {
-  const productIds = useSyncExternalStore(
+  const entries = useSyncExternalStore(
     wishlistStore.subscribe,
     wishlistStore.getSnapshot,
     wishlistStore.getServerSnapshot,
   );
 
   const addToWishlist = (product) => {
-    wishlistStore.setSnapshot((currentIds) =>
-      currentIds.includes(product.id) ? currentIds : [...currentIds, product.id],
+    const productSnapshot = createProductSnapshot(product);
+    if (!productSnapshot) {
+      console.error("Cannot add an invalid product to the wishlist.");
+      return;
+    }
+    wishlistStore.setSnapshot((currentEntries) =>
+      currentEntries.some((entry) => entry.id === productSnapshot.id)
+        ? currentEntries
+        : [
+            ...currentEntries,
+            { id: productSnapshot.id, productSnapshot },
+          ],
     );
   };
 
   const removeFromWishlist = (productId) => {
-    wishlistStore.setSnapshot((currentIds) =>
-      currentIds.filter((currentId) => currentId !== productId),
+    wishlistStore.setSnapshot((currentEntries) =>
+      currentEntries.filter((entry) => entry.id !== productId),
     );
   };
 
   const toggleWishlist = (product) => {
-    wishlistStore.setSnapshot((currentIds) =>
-      currentIds.includes(product.id)
-        ? currentIds.filter((productId) => productId !== product.id)
-        : [...currentIds, product.id],
+    const productSnapshot = createProductSnapshot(product);
+    if (!productSnapshot) {
+      console.error("Cannot add an invalid product to the wishlist.");
+      return;
+    }
+    wishlistStore.setSnapshot((currentEntries) =>
+      currentEntries.some((entry) => entry.id === productSnapshot.id)
+        ? currentEntries.filter((entry) => entry.id !== productSnapshot.id)
+        : [
+            ...currentEntries,
+            { id: productSnapshot.id, productSnapshot },
+          ],
     );
   };
 
   const clearWishlist = () => wishlistStore.setSnapshot([]);
-  const isInWishlist = (productId) => productIds.includes(productId);
+  const productIds = useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const isInWishlist = (productId) =>
+    entries.some((entry) => entry.id === productId);
   const wishlistItems = useMemo(
-    () => productIds.map(getProductById).filter(Boolean),
-    [productIds],
+    () => entries.map((entry) => entry.productSnapshot),
+    [entries],
   );
 
   return (

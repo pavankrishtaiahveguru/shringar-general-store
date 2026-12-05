@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { FiChevronRight, FiHome } from "react-icons/fi";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 export default function CategoryBreadcrumb({ category }) {
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotionPreference();
 
   return (
     <motion.nav

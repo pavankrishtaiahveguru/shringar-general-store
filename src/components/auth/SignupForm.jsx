@@ -1,24 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { FiArrowRight } from "react-icons/fi";
 import AuthInput from "@/components/auth/AuthInput";
 import AuthShell from "@/components/auth/AuthShell";
 import OtpVerification from "@/components/auth/OtpVerification";
 import {
-  createMockOtpChallenge,
-  findMockUserByEmail,
   isValidEmail,
   normalizeEmail,
   normalizeIndianMobile,
-  saveMockUser,
-  setAuthenticatedUser,
-  verifyMockOtp,
 } from "@/lib/auth";
+import { apiRequest } from "@/lib/apiClient";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useGuestSession } from "@/context/GuestSessionContext";
 
 const initialDetails = {
   name: "",
@@ -28,19 +27,24 @@ const initialDetails = {
 
 export default function SignupForm() {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const { checkSession } = useCustomerAuth();
+  const { guest, exitGuest } = useGuestSession();
+  const reduceMotion = useReducedMotionPreference();
   const [step, setStep] = useState("details");
   const [details, setDetails] = useState(initialDetails);
   const [errors, setErrors] = useState({});
   const [challenge, setChallenge] = useState(null);
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
+  const creatingAccountRef = useRef(false);
 
   const updateDetail = (field, value) => {
     setDetails((currentDetails) => ({ ...currentDetails, [field]: value }));
     setErrors((currentErrors) => ({ ...currentErrors, [field]: "" }));
   };
 
-  const handleContinue = (event) => {
+  const handleContinue = async (event) => {
     event.preventDefault();
+    if (creatingAccountRef.current) return;
     const name = details.name.trim().replace(/\s+/g, " ");
     const email = normalizeEmail(details.email);
     const mobile = normalizeIndianMobile(details.mobile);
@@ -67,63 +71,65 @@ export default function SignupForm() {
       return;
     }
 
-    if (findMockUserByEmail(email)) {
-      const duplicateEmailError =
-        "An account with this email already exists. Sign in instead.";
-      setErrors({ email: duplicateEmailError });
-      toast.error(duplicateEmailError);
-      return;
-    }
-
-    const user = {
-      id: `demo-user-${Date.now()}`,
-      name,
-      email,
-      mobile,
-    };
-    setDetails((currentDetails) => ({ ...currentDetails, name, email, mobile }));
-    setErrors({});
-    setChallenge(
-      createMockOtpChallenge({
-        email,
-        purpose: "signup",
-        user,
-      }),
-    );
-    setStep("otp");
-    toast.success("Verification code sent to your email.");
-  };
-
-  const handleResend = () => {
-    if (!challenge) return;
-
-    setChallenge(
-      createMockOtpChallenge({
-        email: challenge.email,
-        purpose: challenge.purpose,
-        user: challenge.user,
-      }),
-    );
-    toast.success("A new verification code was sent to your email.");
-  };
-
-  const handleVerify = (code) => {
-    if (!verifyMockOtp(challenge, code)) {
-      toast.error("Invalid verification code. Please try again.");
-      return false;
-    }
-
+    creatingAccountRef.current = true;
+    setIsCreatingAccount(true);
     try {
-      saveMockUser(challenge.user);
-      setAuthenticatedUser(challenge.user);
-    } catch {
-      toast.error("We couldn’t create your account. Please try again.");
+      await apiRequest("auth/signup", {
+        method: "POST",
+        body: { name, email, mobile },
+      });
+      setDetails((currentDetails) => ({ ...currentDetails, name, email, mobile }));
+      setErrors({});
+      setChallenge({ email, purpose: "signup" });
+      setStep("otp");
+      toast.success("Verification code sent to your email.");
+    } catch (error) {
+      toast.error(error.message || "Unable to create the account.");
+    } finally {
+      creatingAccountRef.current = false;
+      setIsCreatingAccount(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!challenge) return;
+    try {
+      await apiRequest("auth/signup", {
+        method: "POST",
+        body: { name: details.name, email: challenge.email, mobile: details.mobile },
+      });
+      toast.success("A new verification code was sent to your email.");
+      return true;
+    } catch (error) {
+      toast.error(error.message || "Unable to resend the verification code.");
       return false;
     }
+  };
 
-    toast.success("Account created successfully");
-    router.push("/account");
-    return true;
+  const handleVerify = async (code) => {
+    if (!challenge) return false;
+    try {
+      await apiRequest("auth/verify-otp", {
+        method: "POST",
+        body: { email: challenge.email, otp: code, purpose: "signup" },
+      });
+      await checkSession();
+      if (guest) {
+        try {
+          exitGuest();
+        } catch (storageError) {
+          console.error("Unable to clear guest details after sign up.", storageError);
+          toast.error("Your account is ready, but guest details could not be cleared.");
+        }
+      }
+      toast.success("Account created successfully");
+      router.push("/account");
+      router.refresh();
+      return true;
+    } catch (error) {
+      toast.error(error.message || "Invalid verification code. Please try again.");
+      return false;
+    }
   };
 
   const handleChangeEmail = () => {
@@ -200,15 +206,37 @@ export default function SignupForm() {
                 />
                 <button
                   type="submit"
-                  className="group mt-2 inline-flex min-h-12 w-full items-center justify-between gap-3 bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                  disabled={isCreatingAccount}
+                  aria-busy={isCreatingAccount}
+                  className="group mt-2 inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-action bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-wait disabled:opacity-65"
                 >
-                  CONTINUE
+                  {isCreatingAccount ? "SENDING VERIFICATION..." : "CONTINUE"}
                   <FiArrowRight
                     aria-hidden="true"
                     className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
                   />
                 </button>
               </form>
+
+              <div className="mt-6">
+                <div className="relative flex items-center justify-center">
+                  <span className="h-px flex-1 bg-[#E5D8C8]" />
+                  <span className="px-3 font-sans text-[9px] font-semibold tracking-[0.16em] text-[#9A8B7E]">
+                    OR
+                  </span>
+                  <span className="h-px flex-1 bg-[#E5D8C8]" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/guest${window.location.search}`)
+                  }
+                  className="mt-4 inline-flex min-h-12 w-full items-center justify-between rounded-action border border-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#21130D] transition-colors hover:bg-[#F5EBDD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                >
+                  CONTINUE AS GUEST
+                  <FiArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
 
               <p className="mt-5 font-sans text-xs text-[#6B5A4E]">
                 Already have an account?{" "}
@@ -233,6 +261,26 @@ export default function SignupForm() {
           )}
         </motion.div>
       </AnimatePresence>
+      {guest && (
+        <p className="mt-6 border-t border-[#E5D8C8] pt-4 font-sans text-xs text-[#6B5A4E]">
+          Shopping as <strong className="text-[#21130D]">{guest.name}</strong>.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                exitGuest();
+                toast.success("Guest shopping details cleared.");
+              } catch (storageError) {
+                console.error("Unable to exit guest shopping.", storageError);
+                toast.error("Unable to clear guest shopping details.");
+              }
+            }}
+            className="font-semibold text-[#A65346] underline underline-offset-2"
+          >
+            Exit guest mode
+          </button>
+        </p>
+      )}
     </AuthShell>
   );
 }

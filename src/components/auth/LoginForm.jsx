@@ -1,34 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { FiArrowRight } from "react-icons/fi";
 import AccountNotFound from "@/components/auth/AccountNotFound";
 import AuthInput from "@/components/auth/AuthInput";
 import AuthShell from "@/components/auth/AuthShell";
 import OtpVerification from "@/components/auth/OtpVerification";
 import {
-  createMockOtpChallenge,
-  findMockUserByEmail,
   isValidEmail,
   normalizeEmail,
-  setAuthenticatedUser,
-  verifyMockOtp,
 } from "@/lib/auth";
+import { apiRequest, ApiError } from "@/lib/apiClient";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useGuestSession } from "@/context/GuestSessionContext";
 
 export default function LoginForm() {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const { checkSession } = useCustomerAuth();
+  const { guest, exitGuest } = useGuestSession();
+  const reduceMotion = useReducedMotionPreference();
   const [view, setView] = useState("email");
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [challenge, setChallenge] = useState(null);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const sendingOtpRef = useRef(false);
 
-  const handleEmailSubmit = (event) => {
+  const handleEmailSubmit = async (event) => {
     event.preventDefault();
+    if (sendingOtpRef.current) return;
     const normalizedEmail = normalizeEmail(email);
 
     if (!normalizedEmail) {
@@ -43,59 +48,74 @@ export default function LoginForm() {
       return;
     }
 
-    const user = findMockUserByEmail(normalizedEmail);
-    if (!user) {
+    sendingOtpRef.current = true;
+    setIsSendingOtp(true);
+    try {
+      await apiRequest("auth/send-otp", {
+        method: "POST",
+        body: { email: normalizedEmail, purpose: "login" },
+      });
       setEmail(normalizedEmail);
       setEmailError("");
-      setView("notFound");
-      toast.error("Email not found", {
-        description: "Create an account to continue shopping.",
-      });
-      return;
+      setChallenge({ email: normalizedEmail, purpose: "login" });
+      setView("otp");
+      toast.info("Verification code sent to your email.");
+    } catch (error) {
+      setEmail(normalizedEmail);
+      setEmailError("");
+      if (error instanceof ApiError && error.status === 404) {
+        setView("notFound");
+      }
+      toast.error(error.message || "Unable to send the verification code.");
+    } finally {
+      sendingOtpRef.current = false;
+      setIsSendingOtp(false);
     }
-
-    setEmail(normalizedEmail);
-    setEmailError("");
-    setChallenge(
-      createMockOtpChallenge({
-        email: normalizedEmail,
-        purpose: "login",
-        user,
-      }),
-    );
-    setView("otp");
-    toast.info("Verification code sent to your email.");
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (!challenge) return;
-
-    setChallenge(
-      createMockOtpChallenge({
-        email: challenge.email,
-        purpose: challenge.purpose,
-        user: challenge.user,
-      }),
-    );
-    toast.success("A new verification code was sent to your email.");
+    try {
+      await apiRequest("auth/send-otp", {
+        method: "POST",
+        body: { email: challenge.email, purpose: "login" },
+      });
+      toast.success("A new verification code was sent to your email.");
+      return true;
+    } catch (error) {
+      toast.error(error.message || "Unable to resend the verification code.");
+      return false;
+    }
   };
 
-  const handleVerify = (code) => {
-    if (!verifyMockOtp(challenge, code)) {
-      toast.error("Invalid verification code. Please try again.");
-      return false;
-    }
-
+  const handleVerify = async (code) => {
+    if (!challenge) return false;
     try {
-      setAuthenticatedUser(challenge.user);
-    } catch {
-      toast.error("We couldn’t complete sign in. Please try again.");
+      await apiRequest("auth/verify-otp", {
+        method: "POST",
+        body: { email: challenge.email, otp: code, purpose: "login" },
+      });
+      await checkSession();
+      if (guest) {
+        try {
+          exitGuest();
+        } catch (storageError) {
+          console.error("Unable to clear guest details after sign in.", storageError);
+          toast.error("You are signed in, but guest details could not be cleared.");
+        }
+      }
+      toast.success("Welcome back!");
+      const redirect =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("redirect")
+          : null;
+      router.push(redirect === "/account" ? "/account" : "/account");
+      router.refresh();
+      return true;
+    } catch (error) {
+      toast.error(error.message || "Invalid verification code. Please try again.");
       return false;
     }
-
-    toast.success("Welcome back!");
-    router.push("/account");
-    return true;
   };
 
   const handleChangeEmail = () => {
@@ -150,15 +170,37 @@ export default function LoginForm() {
                 />
                 <button
                   type="submit"
-                  className="group inline-flex min-h-12 w-full items-center justify-between gap-3 bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                  disabled={isSendingOtp}
+                  aria-busy={isSendingOtp}
+                  className="group inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-action bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-wait disabled:opacity-65"
                 >
-                  SEND OTP
+                  {isSendingOtp ? "SENDING OTP..." : "SEND OTP"}
                   <FiArrowRight
                     aria-hidden="true"
                     className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
                   />
                 </button>
               </form>
+
+              <div className="mt-6">
+                <div className="relative flex items-center justify-center">
+                  <span className="h-px flex-1 bg-[#E5D8C8]" />
+                  <span className="px-3 font-sans text-[9px] font-semibold tracking-[0.16em] text-[#9A8B7E]">
+                    OR
+                  </span>
+                  <span className="h-px flex-1 bg-[#E5D8C8]" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/guest${window.location.search}`)
+                  }
+                  className="mt-4 inline-flex min-h-12 w-full items-center justify-between rounded-action border border-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.18em] text-[#21130D] transition-colors hover:bg-[#F5EBDD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                >
+                  CONTINUE AS GUEST
+                  <FiArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
 
               <p className="mt-6 font-sans text-xs text-[#6B5A4E]">
                 Don&apos;t have an account?{" "}
@@ -187,6 +229,26 @@ export default function LoginForm() {
           )}
         </motion.div>
       </AnimatePresence>
+      {guest && (
+        <p className="mt-6 border-t border-[#E5D8C8] pt-4 font-sans text-xs text-[#6B5A4E]">
+          Shopping as <strong className="text-[#21130D]">{guest.name}</strong>.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                exitGuest();
+                toast.success("Guest shopping details cleared.");
+              } catch (storageError) {
+                console.error("Unable to exit guest shopping.", storageError);
+                toast.error("Unable to clear guest shopping details.");
+              }
+            }}
+            className="font-semibold text-[#A65346] underline underline-offset-2"
+          >
+            Exit guest mode
+          </button>
+        </p>
+      )}
     </AuthShell>
   );
 }

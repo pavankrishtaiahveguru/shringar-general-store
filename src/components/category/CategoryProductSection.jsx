@@ -7,6 +7,7 @@ import SubcategoryNav from "./SubcategoryNav";
 
 export default function CategoryProductSection({
   category,
+  products = [],
   initialSubcategorySlug = null,
 }) {
   const [selectedSubcategorySlug, setSelectedSubcategorySlug] = useState(
@@ -26,10 +27,10 @@ export default function CategoryProductSection({
     ? activeSubcategory
     : null;
   const visibleProducts = selectedSubcategory
-    ? category.products.filter(
-        (product) => product.subcategory === selectedSubcategory.name,
+    ? products.filter(
+        (product) => product.subcategorySlug === selectedSubcategory.slug,
       )
-    : category.products;
+    : products;
 
   const selectSubcategory = (slug) => {
     setSelectedSubcategorySlug(slug);

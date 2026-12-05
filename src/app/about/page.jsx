@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import {
   FiArrowUpRight,
   FiHeart,
@@ -141,6 +142,7 @@ const highlights = [
 ];
 
 export default function AboutPage() {
+  const shouldReduceMotion = useReducedMotionPreference();
   return (
     <main className="overflow-hidden bg-[#FCF8F2] text-[#21130D]">
       {/* =========================================================
@@ -153,7 +155,7 @@ export default function AboutPage() {
 
         <div className="relative mx-auto flex min-h-[350px] items-center justify-center px-5 py-14 sm:min-h-[390px] sm:px-8 lg:px-12">
           <motion.div
-            initial={{ opacity: 0, y: 35 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 35 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
               duration: 0.8,
@@ -194,11 +196,11 @@ export default function AboutPage() {
           {/* About image */}
           <motion.div
             variants={slideLeft}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.25 }}
           >
-            <div className="relative aspect-[3/2] overflow-hidden border border-[#E5D8C8] bg-[#F5EBDD]">
+            <div className="relative aspect-[3/2] overflow-hidden rounded-feature border border-[#E5D8C8] bg-[#F5EBDD] shadow-[0_8px_24px_rgba(74,46,24,0.07)]">
               <Image
                 src="/images/about/about.png"
                 alt="Shringar General Store"
@@ -213,7 +215,7 @@ export default function AboutPage() {
           {/* Content */}
           <motion.div
             variants={slideRight}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.25 }}
           >
@@ -263,7 +265,7 @@ export default function AboutPage() {
         <div className="mx-auto max-w-[1200px] px-5 py-14 sm:px-8 lg:px-12 lg:py-16">
           <motion.div
             variants={staggerContainer}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.2 }}
             className="grid gap-10 md:grid-cols-3 md:gap-0"
@@ -308,7 +310,7 @@ export default function AboutPage() {
             {/* Left */}
             <motion.div
               variants={slideLeft}
-              initial="hidden"
+              initial={shouldReduceMotion ? false : "hidden"}
               whileInView="visible"
               viewport={{ once: true, amount: 0.25 }}
             >
@@ -345,7 +347,7 @@ export default function AboutPage() {
             {/* Right */}
             <motion.div
               variants={slideRight}
-              initial="hidden"
+              initial={shouldReduceMotion ? false : "hidden"}
               whileInView="visible"
               viewport={{ once: true, amount: 0.25 }}
               className="relative"
@@ -424,7 +426,7 @@ export default function AboutPage() {
       <section className="bg-[#21130D]">
         <div className="mx-auto max-w-[1100px] px-5 py-16 text-center sm:px-8 lg:py-20">
           <motion.div
-            initial={{ opacity: 0, y: 35 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 35 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }}
             transition={{
@@ -459,7 +461,7 @@ export default function AboutPage() {
       <section className="py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-12">
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
             transition={{
@@ -489,10 +491,10 @@ export default function AboutPage() {
 
           <motion.div
             variants={staggerContainer}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.2 }}
-            className="grid gap-px border border-[#E5D8C8] bg-[#E5D8C8] md:grid-cols-3"
+            className="grid gap-px overflow-hidden rounded-feature border border-[#E5D8C8] bg-[#E5D8C8] md:grid-cols-3"
           >
             {values.map((value) => {
               const Icon = value.icon;
@@ -535,7 +537,7 @@ export default function AboutPage() {
           {/* Left */}
           <motion.div
             variants={slideLeft}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.25 }}
           >
@@ -560,7 +562,7 @@ export default function AboutPage() {
 
             <Link
               href="/"
-              className="group mt-7 inline-flex items-center gap-3 border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+              className="group mt-7 inline-flex items-center gap-3 rounded-action border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
             >
               EXPLORE COLLECTIONS
               <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
@@ -570,10 +572,10 @@ export default function AboutPage() {
           {/* Categories */}
           <motion.div
             variants={slideRight}
-            initial="hidden"
+            initial={shouldReduceMotion ? false : "hidden"}
             whileInView="visible"
             viewport={{ once: true, amount: 0.25 }}
-            className="grid grid-cols-2 gap-px border border-[#C99524]/20 bg-[#C99524]/20"
+            className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-[#C99524]/20 bg-[#C99524]/20"
           >
             {categories.map((category) => (
               <Link
@@ -599,7 +601,7 @@ export default function AboutPage() {
       ========================================================= */}
       <section className="py-16 sm:py-20">
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{
@@ -627,7 +629,7 @@ export default function AboutPage() {
 
           <Link
             href="/contact"
-            className="group mt-6 inline-flex items-center gap-3 bg-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+            className="group mt-6 inline-flex items-center gap-3 rounded-lg bg-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
           >
             GET IN TOUCH
             <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
@@ -640,7 +642,7 @@ export default function AboutPage() {
       ========================================================= */}
       <section className="bg-[#F5EBDD]">
         <motion.div
-          initial={{ opacity: 0, y: 35 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 35 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{
@@ -672,7 +674,7 @@ export default function AboutPage() {
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/#categories"
-              className="group inline-flex items-center gap-3 bg-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
+              className="group inline-flex items-center gap-3 rounded-lg bg-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D]"
             >
               SHOP NOW
               <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
@@ -680,7 +682,7 @@ export default function AboutPage() {
 
             <Link
               href="/contact"
-              className="group inline-flex items-center gap-3 border border-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD]"
+              className="group inline-flex items-center gap-3 rounded-lg border border-[#21130D] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD]"
             >
               CONTACT US
               <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />

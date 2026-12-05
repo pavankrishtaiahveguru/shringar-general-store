@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FiArrowLeft, FiX, FiShoppingBag } from "react-icons/fi";
 
@@ -10,6 +11,7 @@ import CartItem from "./CartItem";
 import CartSummary from "./CartSummary";
 
 export default function CartDrawer() {
+  const router = useRouter();
   const {
     cartItems,
     cartCount,
@@ -81,7 +83,7 @@ export default function CartDrawer() {
 
       {/* Drawer */}
       <aside
-        className={`fixed right-0 top-0 z-[70] flex h-dvh w-full max-w-[440px] flex-col bg-[#FCF8F2] shadow-[-15px_0_50px_rgba(33,19,13,0.15)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`viewport-h fixed right-0 top-0 z-[70] flex w-full max-w-[440px] flex-col rounded-l-none bg-[#FCF8F2] shadow-[-15px_0_50px_rgba(33,19,13,0.15)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:rounded-l-overlay ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
         aria-label="Shopping cart"
@@ -139,7 +141,7 @@ export default function CartDrawer() {
             /* =================================================
                EMPTY CART
             ================================================= */
-            <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
+            <div className="viewport-min-h-60 flex flex-col items-center justify-center text-center">
               <div className="flex h-20 w-20 items-center justify-center border border-[#D9C9B8] bg-[#F5EBDD]">
                 <FiShoppingBag className="h-8 w-8 text-[#C99524]" />
               </div>
@@ -180,11 +182,10 @@ export default function CartDrawer() {
           <div className="shrink-0">
             <CartSummary
               subtotal={subtotal}
-              onCheckout={() =>
-                toast.info("Checkout is coming soon", {
-                  description: "Your cart is ready. Checkout will be available soon.",
-                })
-              }
+              onCheckout={() => {
+                closeCartDrawer();
+                router.push("/checkout");
+              }}
               onViewCart={closeCartDrawer}
             />
           </div>

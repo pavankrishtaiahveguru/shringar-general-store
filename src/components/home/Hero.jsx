@@ -1,23 +1,26 @@
 "use client";
 
-import Image, { getImageProps } from "next/image";
-import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import Image from "next/image";
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { FiArrowRight, FiChevronLeft, FiChevronRight } from "react-icons/fi";
-import heroBanners from "@/data/heroBanners";
+import { apiRequest } from "@/lib/apiClient";
+import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 const AUTOPLAY_DURATION = 5600;
 const easeOut = [0.22, 1, 0.36, 1];
 
 function revealVariants(distance, shouldReduceMotion) {
   return {
-    hidden: { opacity: 0, y: distance },
+    hidden: {
+      opacity: shouldReduceMotion ? 1 : 0,
+      y: shouldReduceMotion ? 0 : distance,
+    },
     visible: {
       opacity: 1,
-      y: shouldReduceMotion ? distance : 0,
+      y: 0,
       transition: {
-        duration: shouldReduceMotion ? 0.2 : 0.75,
+        duration: shouldReduceMotion ? 0 : 0.75,
         ease: easeOut,
       },
     },
@@ -26,28 +29,53 @@ function revealVariants(distance, shouldReduceMotion) {
 
 export default function Hero() {
   const [activeIndex, setActiveIndex] = useState(0);
-  const shouldReduceMotion = useReducedMotion();
-  const currentBanner = heroBanners[activeIndex];
-  const currentNumber = String(activeIndex + 1).padStart(2, "0");
-  const totalNumber = String(heroBanners.length).padStart(2, "0");
-  const mobileImageProps =
-    currentBanner.mobileImage === currentBanner.image
-      ? null
-      : getImageProps({
-          src: currentBanner.mobileImage,
-          alt: currentBanner.alt,
-          width: 1920,
-          height: 1080,
-          sizes: "100vw",
-        }).props;
-
+  const [heroBanners, setHeroBanners] = useState([]);
+  const shouldReduceMotion = useReducedMotionPreference();
   useEffect(() => {
+    let active = true;
+    apiRequest("banners/home", { cache: "no-store" })
+      .then((response) => {
+        if (!active) return;
+        setHeroBanners(
+          (response.data?.banners || []).map((banner) => ({
+            id: banner.id,
+            image: banner.desktop_image,
+            mobileImage: banner.mobile_image || banner.desktop_image,
+            alt: banner.alt_text || banner.title || "Shringar General Store",
+            eyebrow: banner.eyebrow || "THE SHRINGAR COLLECTION",
+            title: banner.title || "Shringar",
+            highlightedTitle: banner.highlight || "",
+            description: banner.description || "",
+          })),
+        );
+      })
+      .catch(() => {
+        if (active) setHeroBanners([]);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const currentBanner = heroBanners[activeIndex];
+  useEffect(() => {
+    if (shouldReduceMotion || heroBanners.length < 2) return undefined;
     const interval = setInterval(() => {
       setActiveIndex((index) => (index + 1) % heroBanners.length);
     }, AUTOPLAY_DURATION);
-
     return () => clearInterval(interval);
-  }, [activeIndex]);
+  }, [heroBanners.length, shouldReduceMotion]);
+
+  if (!currentBanner) {
+    return (
+      <section id="home-hero" aria-labelledby="home-hero-title" className="min-h-[500px] bg-[#21130D]" />
+    );
+  }
+
+  const currentNumber = String(activeIndex + 1).padStart(2, "0");
+  const totalNumber = String(heroBanners.length).padStart(2, "0");
+  const mobileImageSrc =
+    currentBanner.mobileImage && currentBanner.mobileImage !== currentBanner.image
+      ? currentBanner.mobileImage
+      : null;
 
   const goToPrevious = () => {
     setActiveIndex((index) => (index - 1 + heroBanners.length) % heroBanners.length);
@@ -59,28 +87,29 @@ export default function Hero() {
 
   return (
     <section id="home-hero" aria-labelledby="home-hero-title" className="bg-[#FCF8F2]">
-      <div className="relative h-[75svh] min-h-[500px] max-h-[760px] w-full overflow-hidden sm:h-[72svh] sm:min-h-[520px] lg:h-[78svh] lg:min-h-[500px] lg:max-h-[820px]">
+      <div className="home-hero-viewport relative min-h-[500px] max-h-[760px] w-full overflow-hidden sm:min-h-[520px] lg:min-h-[500px] lg:max-h-[820px]">
         <div className="absolute inset-0">
           <AnimatePresence mode="sync">
             <motion.div
               key={currentBanner.id}
-              initial={{ opacity: 0, scale: 1.045 }}
-              animate={{ opacity: 1, scale: shouldReduceMotion ? 1.045 : 1 }}
-              exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 1.02 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, scale: 1.045 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.02 }}
               transition={{
-                duration: shouldReduceMotion ? 0.25 : 1.1,
+                duration: shouldReduceMotion ? 0 : 1.1,
                 ease: easeOut,
               }}
               className="absolute inset-0"
             >
               <picture className="absolute inset-0 block">
-                {mobileImageProps && (
-                  <source srcSet={mobileImageProps.srcSet} sizes={mobileImageProps.sizes} media="(max-width: 639px)" />
+                {mobileImageSrc && (
+                  <source srcSet={mobileImageSrc} media="(max-width: 639px)" />
                 )}
                 <Image
                   src={currentBanner.image}
                   alt={currentBanner.alt}
                   fill
+                  unoptimized
                   priority={activeIndex === 0}
                   loading={activeIndex === 0 ? undefined : "eager"}
                   sizes="100vw"
@@ -92,9 +121,9 @@ export default function Hero() {
 
           <motion.div
             aria-hidden="true"
-            initial={{ opacity: 0 }}
+            initial={shouldReduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: shouldReduceMotion ? 0.2 : 0.8 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.8 }}
             className="absolute inset-0 bg-gradient-to-r from-[#21130D]/65 via-[#21130D]/40 to-[#21130D]/10 sm:from-[#21130D]/55 sm:via-[#21130D]/32 sm:to-transparent"
           />
           <div
@@ -107,12 +136,12 @@ export default function Hero() {
           <AnimatePresence mode="wait">
             <motion.div
               key={currentBanner.id}
-              initial="hidden"
+              initial={shouldReduceMotion ? false : "hidden"}
               animate="visible"
               exit={{
-                opacity: 0,
+                opacity: shouldReduceMotion ? 1 : 0,
                 y: shouldReduceMotion ? 0 : -10,
-                transition: { duration: shouldReduceMotion ? 0.15 : 0.3 },
+                transition: { duration: shouldReduceMotion ? 0 : 0.3 },
               }}
               variants={{
                 hidden: {},
@@ -141,13 +170,12 @@ export default function Hero() {
                 {currentBanner.title}
                 <br />
                 <motion.span
-                  initial={{
-                    opacity: 0,
-                    y: 14,
-                  }}
-                  animate={{ opacity: 1, y: shouldReduceMotion ? 14 : 0 }}
+                  initial={
+                    shouldReduceMotion ? false : { opacity: 0, y: 14 }
+                  }
+                  animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: shouldReduceMotion ? 0.2 : 0.75,
+                    duration: shouldReduceMotion ? 0 : 0.75,
                     delay: shouldReduceMotion ? 0 : 0.2,
                     ease: easeOut,
                   }}
@@ -180,29 +208,17 @@ export default function Hero() {
                   onClick={() =>
                     document
                       .getElementById("categories")
-                      ?.scrollIntoView({ behavior: "smooth" })
+                      ?.scrollIntoView({
+                        behavior: shouldReduceMotion ? "auto" : "smooth",
+                      })
                   }
                   variants={revealVariants(12, shouldReduceMotion)}
                   whileHover={shouldReduceMotion ? undefined : { y: -1 }}
-                  className="group inline-flex min-h-11 items-center justify-center gap-3 border border-[#C99524] bg-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] sm:px-7 sm:text-[10px]"
+                  className="group inline-flex min-h-11 items-center justify-center gap-3 rounded-action border border-[#C99524] bg-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] sm:px-7 sm:text-[10px]"
                 >
-                  {currentBanner.exploreLabel}
+                  EXPLORE
                   <FiArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
                 </motion.button>
-
-                <motion.div
-                  variants={revealVariants(12, shouldReduceMotion)}
-                  whileHover={shouldReduceMotion ? undefined : { y: -1 }}
-                  className="w-full sm:w-auto"
-                >
-                  <Link
-                    href={currentBanner.categoryHref}
-                    className="group inline-flex min-h-11 w-full items-center justify-center gap-3 border border-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.16em] text-[#F5EBDD] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] sm:w-auto sm:px-7 sm:text-[10px]"
-                  >
-                    {currentBanner.categoryLabel}
-                    <FiArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-                  </Link>
-                </motion.div>
               </motion.div>
             </motion.div>
           </AnimatePresence>
@@ -219,11 +235,13 @@ export default function Hero() {
                   onClick={() => setActiveIndex(index)}
                   aria-label={`Go to slide ${index + 1}`}
                   aria-current={index === activeIndex ? "true" : undefined}
-                  className="relative h-1 w-2.5 overflow-hidden bg-[#F5EBDD]/35 transition-colors hover:bg-[#F5EBDD]/60 sm:w-5 lg:w-7"
+                  className="relative h-1 w-2.5 overflow-hidden rounded-full bg-[#F5EBDD]/35 transition-colors hover:bg-[#F5EBDD]/60 sm:w-5 lg:w-7"
                 >
                   {index === activeIndex && (
                     <motion.span
-                      initial={{ scaleX: 0 }}
+                      initial={
+                        shouldReduceMotion ? false : { scaleX: 0 }
+                      }
                       animate={{ scaleX: 1 }}
                       transition={{
                         duration: shouldReduceMotion ? 0 : AUTOPLAY_DURATION / 1000,

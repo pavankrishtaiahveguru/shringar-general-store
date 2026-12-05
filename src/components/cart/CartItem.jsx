@@ -11,6 +11,10 @@ function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
 }
 
+function isRemoteImage(src) {
+  return typeof src === "string" && /^https?:\/\//i.test(src);
+}
+
 export default function CartItem({ item }) {
   const { increaseQuantity, decreaseQuantity, removeFromCart } = useCart();
 
@@ -22,13 +26,16 @@ export default function CartItem({ item }) {
           href={item.href}
           className="relative h-[92px] w-[78px] shrink-0 overflow-hidden bg-[#F5EBDD]"
         >
-          <Image
-            src={item.image}
-            alt={item.name}
-            fill
-            sizes="78px"
-            className="object-cover"
-          />
+          {item.image && (
+            <Image
+              src={item.image}
+              alt={item.name}
+              fill
+              unoptimized={isRemoteImage(item.image)}
+              sizes="78px"
+              className="object-cover"
+            />
+          )}
         </Link>
 
         {/* Product Details */}

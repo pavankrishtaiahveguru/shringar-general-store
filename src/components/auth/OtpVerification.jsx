@@ -23,6 +23,8 @@ export default function OtpVerification({
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
   const [secondsLeft, setSecondsLeft] = useState(RESEND_DELAY);
   const [hasError, setHasError] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const inputRefs = useRef([]);
 
   useEffect(() => {
@@ -51,8 +53,9 @@ export default function OtpVerification({
     inputRefs.current[Math.min(startIndex + incomingDigits.length, OTP_LENGTH - 1)]?.focus();
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isVerifying) return;
     const code = digits.join("");
 
     if (!/^\d{6}$/.test(code)) {
@@ -61,20 +64,28 @@ export default function OtpVerification({
       return;
     }
 
-    if (!onVerify(code)) {
-      setHasError(true);
-      return;
+    setIsVerifying(true);
+    try {
+      const isVerified = await onVerify(code);
+      setHasError(!isVerified);
+    } finally {
+      setIsVerifying(false);
     }
-
-    setHasError(false);
   };
 
-  const handleResend = () => {
-    onResend();
-    setDigits(Array(OTP_LENGTH).fill(""));
-    setHasError(false);
-    setSecondsLeft(RESEND_DELAY);
-    inputRefs.current[0]?.focus();
+  const handleResend = async () => {
+    if (isResending) return;
+    setIsResending(true);
+    try {
+      const sent = await onResend();
+      if (sent === false) return;
+      setDigits(Array(OTP_LENGTH).fill(""));
+      setHasError(false);
+      setSecondsLeft(RESEND_DELAY);
+      inputRefs.current[0]?.focus();
+    } finally {
+      setIsResending(false);
+    }
   };
 
   return (
@@ -88,7 +99,7 @@ export default function OtpVerification({
         Back
       </button>
 
-      <div className="mb-5 flex h-11 w-11 items-center justify-center border border-[#D9B76A] bg-[#F5EBDD] text-[#C99524]">
+      <div       className="mb-5 flex h-11 w-11 items-center justify-center rounded-control border border-[#D9B76A] bg-[#F5EBDD] text-[#C99524]">
         <FiMail aria-hidden="true" className="h-5 w-5" />
       </div>
       <p className="font-sans text-[9px] font-bold tracking-[0.3em] text-[#C99524]">
@@ -183,7 +194,7 @@ export default function OtpVerification({
                     Math.min(pastedCode.length, OTP_LENGTH - 1)
                   ]?.focus();
                 }}
-                className={`h-12 min-w-0 w-full border bg-white text-center font-heading text-xl text-[#21130D] outline-none transition-colors focus:border-[#C99524] focus:ring-1 focus:ring-[#C99524]/30 sm:h-14 sm:text-2xl ${
+                className={`h-12 min-w-0 w-full rounded-control border bg-white text-center font-heading text-xl text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30 sm:h-14 sm:text-2xl ${
                   hasError ? "border-[#A65346]" : "border-[#E5D8C8]"
                 }`}
               />
@@ -202,16 +213,18 @@ export default function OtpVerification({
               id="otp-hint"
               className="mt-2 font-sans text-[10px] leading-5 text-[#9A8B7E]"
             >
-              For this frontend demo, use the mock verification code.
+              The verification code is valid for 10 minutes.
             </p>
           )}
         </fieldset>
 
         <button
           type="submit"
-          className="group mt-6 inline-flex min-h-12 w-full items-center justify-between gap-3 bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.17em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+          disabled={isVerifying}
+          aria-busy={isVerifying}
+          className="group mt-6 inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-action bg-[#21130D] px-5 font-sans text-[9px] font-bold tracking-[0.17em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-wait disabled:opacity-65"
         >
-          {actionLabel}
+          {isVerifying ? "VERIFYING..." : actionLabel}
           <FiArrowRight
             aria-hidden="true"
             className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
@@ -235,10 +248,10 @@ export default function OtpVerification({
         <button
           type="button"
           onClick={handleResend}
-          disabled={secondsLeft > 0}
+          disabled={secondsLeft > 0 || isResending}
           className="min-h-10 font-semibold text-[#C99524] underline decoration-[#D9B76A] underline-offset-4 transition-colors hover:text-[#21130D] disabled:cursor-not-allowed disabled:text-[#9A8B7E] disabled:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
         >
-          Resend OTP
+          {isResending ? "Sending..." : "Resend OTP"}
         </button>
       </div>
 
