@@ -30,17 +30,7 @@ export function CategoriesProvider({ children }) {
         if (!Array.isArray(nextCategories)) {
           throw new Error("The category API returned an invalid response.");
         }
-        const seenImages = new Set();
-        const categoriesWithoutReusedImages = nextCategories.map(
-          (category) => {
-            if (!category.image || !seenImages.has(category.image)) {
-              if (category.image) seenImages.add(category.image);
-              return category;
-            }
-            return { ...category, image: null };
-          },
-        );
-        setCategories(categoriesWithoutReusedImages);
+        setCategories(nextCategories);
         setError(null);
         setStatus("ready");
       })
