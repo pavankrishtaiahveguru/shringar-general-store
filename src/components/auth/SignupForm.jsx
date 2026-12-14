@@ -138,7 +138,7 @@ export default function SignupForm() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell imageSrc="/images/about/about.png">
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={step}

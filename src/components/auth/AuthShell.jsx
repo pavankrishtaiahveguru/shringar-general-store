@@ -4,7 +4,10 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
-export default function AuthShell({ children }) {
+export default function AuthShell({
+  children,
+  imageSrc = "/images/hero-bg.png",
+}) {
   const reduceMotion = useReducedMotionPreference();
 
   return (
@@ -12,11 +15,12 @@ export default function AuthShell({ children }) {
       <div className="mx-auto grid w-full max-w-[1440px] flex-1 overflow-hidden rounded-feature border border-[#E5D8C8] bg-[#FCF8F2] shadow-[0_16px_50px_rgba(33,19,13,0.06)] md:min-h-[620px] md:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
         <aside className="relative hidden min-h-[620px] overflow-hidden bg-[#21130D] md:block">
           <Image
-            src="/images/hero-bg.png"
+            src={imageSrc}
             alt=""
             fill
             sizes="(max-width: 1023px) 40vw, 45vw"
-            className="object-cover"
+            loading="eager"
+            className="object-cover object-center"
           />
           <div className="absolute inset-0 bg-[#21130D]/70" />
           <div className="pointer-events-none absolute inset-6 border border-[#D9B76A]/35 sm:inset-8" />
@@ -25,7 +29,7 @@ export default function AuthShell({ children }) {
             initial={reduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.55, ease: "easeOut" }}
-            className="relative z-10 flex min-h-[620px] flex-col justify-between p-9 text-[#FCF8F2] lg:p-14"
+            className="relative z-10 flex min-h-[620px] flex-col justify-between p-9 pt-64 text-[#FCF8F2] lg:px-14 lg:pb-14 lg:pt-64"
           >
             <p className="font-sans text-[9px] font-bold tracking-[0.3em] text-[#E7B83E]">
               A FAMILY TRADITION · 1989

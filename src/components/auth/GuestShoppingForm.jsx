@@ -11,30 +11,7 @@ import AuthShell from "@/components/auth/AuthShell";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
 import { normalizeIndianMobile } from "@/lib/auth";
-
-function getGuestRedirect() {
-  const redirect = new URLSearchParams(window.location.search).get("redirect");
-  if (
-    !redirect ||
-    !redirect.startsWith("/") ||
-    redirect.startsWith("//") ||
-    redirect.includes("\\")
-  ) {
-    return "/";
-  }
-  const target = new URL(redirect, window.location.origin);
-  if (target.origin !== window.location.origin) return "/";
-  let pathname;
-  try {
-    pathname = decodeURIComponent(target.pathname);
-  } catch {
-    return "/";
-  }
-  if (/^\/(?:account|admin|login|signup|guest)(?:\/|$)/.test(pathname)) {
-    return "/";
-  }
-  return `${target.pathname}${target.search}${target.hash}`;
-}
+import { getSafeStorefrontRedirect } from "@/lib/navigation";
 
 export default function GuestShoppingForm() {
   const router = useRouter();
@@ -101,7 +78,7 @@ export default function GuestShoppingForm() {
     try {
       enterGuest({ name: normalizedName, mobile: normalizedMobile });
       toast.success("You are shopping as a guest.");
-      router.push(getGuestRedirect());
+      router.push(getSafeStorefrontRedirect(window.location.search));
     } catch (storageError) {
       console.error("Unable to start guest shopping.", storageError);
       toast.error("Unable to save guest details. Please enable session storage.");
@@ -112,7 +89,7 @@ export default function GuestShoppingForm() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell imageSrc="/images/about/about.png">
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}

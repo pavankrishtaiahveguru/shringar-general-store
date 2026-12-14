@@ -18,11 +18,12 @@ import {
 import { apiRequest, ApiError } from "@/lib/apiClient";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
+import { getSafeStorefrontRedirect } from "@/lib/navigation";
 
 export default function LoginForm() {
   const router = useRouter();
   const { checkSession } = useCustomerAuth();
-  const { guest, exitGuest } = useGuestSession();
+  const { guest, ready: guestReady, exitGuest } = useGuestSession();
   const reduceMotion = useReducedMotionPreference();
   const [view, setView] = useState("email");
   const [email, setEmail] = useState("");
@@ -96,20 +97,8 @@ export default function LoginForm() {
         body: { email: challenge.email, otp: code, purpose: "login" },
       });
       await checkSession();
-      if (guest) {
-        try {
-          exitGuest();
-        } catch (storageError) {
-          console.error("Unable to clear guest details after sign in.", storageError);
-          toast.error("You are signed in, but guest details could not be cleared.");
-        }
-      }
       toast.success("Welcome back!");
-      const redirect =
-        typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("redirect")
-          : null;
-      router.push(redirect === "/account" ? "/account" : "/account");
+      router.push(getSafeStorefrontRedirect(window.location.search, "/account"));
       router.refresh();
       return true;
     } catch (error) {
@@ -124,7 +113,7 @@ export default function LoginForm() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell imageSrc="/images/about/about.png">
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={view}
@@ -148,6 +137,22 @@ export default function LoginForm() {
                 Enter your email address and we&apos;ll send you a one-time
                 verification code (OTP) to help you sign in.
               </p>
+              {guestReady && guest && (
+                <div className="mt-4 rounded-control border border-[#E5D8C8] bg-[#F5EBDD]/70 p-4 text-xs leading-5 text-[#6B5A4E]">
+                  Shopping as{" "}
+                  <strong className="text-[#21130D]">{guest.name}</strong>
+                  {guest.mobile ? ` (${guest.mobile})` : ""}. Signing in will
+                  not merge guest orders into your customer account.
+                  <div className="mt-2">
+                    <Link
+                      href="/account"
+                      className="font-semibold text-[#8B681B] underline underline-offset-2"
+                    >
+                      View guest account and orders
+                    </Link>
+                  </div>
+                </div>
+              )}
 
               <form
                 onSubmit={handleEmailSubmit}

@@ -6,6 +6,7 @@ import { FiMinus, FiPlus, FiTrash2 } from "react-icons/fi";
 import { toast } from "sonner";
 
 import { useCart } from "@/context/CartContext";
+import ProductStockBadge from "@/components/product/ProductStockBadge";
 
 function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
@@ -16,7 +17,25 @@ function isRemoteImage(src) {
 }
 
 export default function CartItem({ item }) {
-  const { increaseQuantity, decreaseQuantity, removeFromCart } = useCart();
+  const {
+    increaseQuantity,
+    decreaseQuantity,
+    removeFromCart,
+    isCartRevalidating,
+  } = useCart();
+
+  const handleIncreaseQuantity = async () => {
+    try {
+      const result = await increaseQuantity(
+        item.id,
+        item.variant,
+        item.variantId,
+      );
+      if (!result.increased) toast.error(result.message);
+    } catch (error) {
+      toast.error(error.message || "Unable to verify current stock.");
+    }
+  };
 
   return (
     <article className="border-b border-[#E5D8C8] py-5 first:pt-0">
@@ -58,6 +77,25 @@ export default function CartItem({ item }) {
                   <span className="font-semibold text-[#21130D]">
                     {item.variant}
                   </span>
+                </p>
+              )}
+              {item.availability?.stockStatus && (
+                <ProductStockBadge
+                  status={item.availability.stockStatus}
+                  className="mt-1"
+                />
+              )}
+              {item.stockIssue && (
+                <p
+                  role="alert"
+                  className={`mt-1 font-sans text-[10px] leading-4 ${
+                    item.availability?.state === "unavailable" ||
+                    item.availability?.availableStock === 0
+                      ? "text-[#A6423B]"
+                      : "text-[#A86310]"
+                  }`}
+                >
+                  {item.stockIssue}
                 </p>
               )}
             </div>
@@ -115,9 +153,14 @@ export default function CartItem({ item }) {
 
               <button
                 type="button"
-                onClick={() => increaseQuantity(item.id, item.variant)}
+                onClick={() => void handleIncreaseQuantity()}
+                disabled={
+                  isCartRevalidating ||
+                  item.availability?.state !== "available" ||
+                  item.quantity >= item.availability.availableStock
+                }
                 aria-label="Increase quantity"
-                className="flex h-full w-9 items-center justify-center text-[#21130D] transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524]"
+                className="flex h-full w-9 items-center justify-center text-[#21130D] transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <FiPlus className="h-3.5 w-3.5" />
               </button>

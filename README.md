@@ -88,7 +88,9 @@ sgs-frontend/
 │   │   ├── login/
 │   │   ├── privacy-policy/
 │   │   ├── product/[slug]/
+│   │   ├── products/
 │   │   ├── signup/
+│   │   ├── shop/
 │   │   ├── terms/
 │   │   ├── wishlist/
 │   │   └── admin/
@@ -105,6 +107,7 @@ sgs-frontend/
 │   │   ├── layout/
 │   │   ├── legal/
 │   │   ├── product/
+│   │   ├── shop/
 │   │   └── providers/
 │   ├── context/
 │   │   ├── CartContext.jsx
@@ -144,6 +147,8 @@ sgs-frontend/
 | `/login` | Browser-only demo OTP login |
 | `/privacy-policy` | Privacy policy |
 | `/product/[slug]` | Static/mock product details and variants |
+| `/products` | Existing product catalogue and search results |
+| `/shop` | Backend-backed product catalogue with category/search/sort filters and infinite scrolling |
 | `/signup` | Browser-only demo account signup |
 | `/terms` | Terms and conditions |
 | `/wishlist` | Browser-local wishlist |
@@ -174,13 +179,15 @@ placeholder.
 - API-backed Instagram Reels
 - API-backed approved customer reviews
 - Responsive mobile navigation
-- Fixed, safe-area-aware mobile bottom navigation; the Shop item targets the homepage products section because no `/products` route exists
+- Fixed, safe-area-aware mobile bottom navigation; the Shop item links to `/shop`
 - Floating WhatsApp remains desktop-only and shares the bottom navigation chat URL
 
 ### Catalogue
 
 - API-backed category and subcategory navigation
 - Category product lists and filters use active backend records
+- The Shop page fetches 20 available products per page and appends further pages as the customer scrolls
+- Shop search, category filters, and supported product sorting reset the loaded results
 - Static product detail data remains in place
 - Product variant display
 - Search/filter controls in existing category components

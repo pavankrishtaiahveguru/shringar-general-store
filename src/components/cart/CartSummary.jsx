@@ -12,6 +12,8 @@ export default function CartSummary({
   onCheckout,
   onViewCart,
   showViewCart = true,
+  checkoutDisabled = false,
+  checkoutLabel = "CHECKOUT",
 }) {
   const shipping = 0;
   const total = subtotal + shipping;
@@ -72,9 +74,10 @@ export default function CartSummary({
         <button
           type="button"
           onClick={onCheckout}
-          className="flex h-12 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+          disabled={checkoutDisabled}
+          className="flex h-12 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[#21130D] disabled:hover:text-[#F5EBDD]"
         >
-          CHECKOUT
+          {checkoutLabel}
           <FiArrowRight className="h-4 w-4" />
         </button>
       </div>

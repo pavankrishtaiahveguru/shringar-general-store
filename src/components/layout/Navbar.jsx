@@ -27,7 +27,7 @@ export default function Navbar() {
   const shouldReduceMotion = useReducedMotionPreference();
   const router = useRouter();
   const { status } = useCustomerAuth();
-  const { guest } = useGuestSession();
+  const { guest, ready: guestReady } = useGuestSession();
   const { categories, status: categoriesStatus } = useCategories();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -41,7 +41,8 @@ export default function Navbar() {
   const cartItemCount = getCartItemCount();
   const wishlistCount = wishlistItems.length;
   const hasWishlistItems = wishlistCount > 0;
-  const isGuestMode = status !== "authenticated" && Boolean(guest);
+  const isGuestMode =
+    status !== "authenticated" && guestReady && Boolean(guest);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -61,10 +62,10 @@ export default function Navbar() {
   }, []);
 
   const navigateToAccount = () => {
-    if (status === "loading") {
+    if (status === "loading" || !guestReady) {
       return;
     }
-    if (status === "authenticated") {
+    if (status === "authenticated" || guest) {
       router.push("/account");
       return;
     }
@@ -307,6 +308,14 @@ export default function Navbar() {
                 <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
               </ScrollLink>
 
+              <ScrollLink
+                href="/shop"
+                className="group relative py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
+              >
+                SHOP
+                <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
+              </ScrollLink>
+
               {/* COLLECTIONS */}
               <div
                 className="relative"
@@ -411,8 +420,9 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={navigateToAccount}
+                disabled={status === "loading" || !guestReady}
                 title={isGuestMode ? `Guest shopping as ${guest.name}` : "Account"}
-                className="relative hidden h-11 w-11 items-center justify-center text-[#21130D] transition-colors hover:text-[#C99524] lg:flex"
+                className="relative hidden h-11 w-11 items-center justify-center text-[#21130D] transition-colors hover:text-[#C99524] disabled:cursor-wait disabled:opacity-60 lg:flex"
                 aria-label={isGuestMode ? "Guest account options" : "Account"}
               >
                 <UserRound className="h-[21px] w-[21px] stroke-[1.5]" />
@@ -541,7 +551,7 @@ export default function Navbar() {
               duration: shouldReduceMotion ? 0 : 0.28,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="mobile-menu-viewport fixed bottom-0 left-0 top-[83.25px] z-[70] flex w-[70vw] max-w-none flex-col overflow-hidden rounded-r-overlay border-r border-[#E5D8C8] bg-[#FCF8F2] shadow-[12px_0_40px_rgba(33,19,13,0.2)] lg:hidden"
+            className="mobile-menu-viewport fixed bottom-0 left-0 top-[83.25px] z-[70] flex w-[70vw] max-w-none flex-col overflow-hidden rounded-none border-r border-[#E5D8C8] bg-[#FCF8F2] shadow-[12px_0_40px_rgba(33,19,13,0.2)] lg:hidden"
           >
             <nav
               className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-5 py-5"

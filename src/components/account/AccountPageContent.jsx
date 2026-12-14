@@ -28,7 +28,11 @@ import {
   apiRequest,
 } from "@/lib/apiClient";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useGuestSession } from "@/context/GuestSessionContext";
 import { normalizeIndianMobile } from "@/lib/auth";
+import OrderTimeline from "@/components/orders/OrderTimeline";
+import DownloadInvoiceButton from "@/components/orders/DownloadInvoiceButton";
+import { fetchGuestOrders } from "@/lib/guestOrders";
 
 const navigationItems = [
   { id: "profile", label: "Profile", mobileLabel: "Profile", icon: FiUser },
@@ -88,6 +92,18 @@ function formatStatus(status) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function formatOrderDate(value) {
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Date unavailable"
+    : new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
 }
 
 function validateAddress(address) {
@@ -176,7 +192,7 @@ function OutlineButton({
   );
 }
 
-export default function AccountPageContent() {
+function AccountDashboardContent() {
   const router = useRouter();
   const {
     status: authStatus,
@@ -185,12 +201,19 @@ export default function AccountPageContent() {
     checkSession,
     logout: logoutSession,
   } = useCustomerAuth();
+  const {
+    guest,
+    ready: guestReady,
+    error: guestSessionError,
+    orderAccessEntries,
+    exitGuest,
+  } = useGuestSession();
   const reduceMotion = useReducedMotionPreference();
   const { cartItems, cartCount, subtotal, clearCart } = useCart();
   const { wishlistItems, clearWishlist } = useWishlist();
   const [profile, setProfile] = useState(null);
-  const [profileOverride, setProfileOverride] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [ordersError, setOrdersError] = useState("");
   const [addresses, setAddresses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -215,17 +238,43 @@ export default function AccountPageContent() {
   const orderDetailsRequestVersion = useRef(0);
   const orderDetailsTrigger = useRef(null);
   const orderDialogRef = useRef(null);
+  const previousAccountMode = useRef(null);
+  const isGuestMode =
+    authStatus !== "authenticated" && guestReady && Boolean(guest);
+  const accountMode =
+    authStatus === "loading" || !guestReady
+      ? "loading"
+      : authStatus === "authenticated"
+      ? "customer"
+      : isGuestMode
+        ? "guest"
+        : authStatus === "error"
+          ? "error"
+          : "unauthenticated";
+
+  useEffect(() => {
+    if (previousAccountMode.current === accountMode) return;
+    previousAccountMode.current = accountMode;
+    setIsEditingProfile(false);
+    setProfileDraft(null);
+    setIsAddressFormOpen(false);
+    setEditingAddressId(null);
+    setAddressError("");
+    setSelectedOrderId(null);
+    setOrderDetails(null);
+    orderDetailsRequestVersion.current += 1;
+  }, [accountMode]);
 
   useEffect(() => {
     let active = true;
 
     const loadAccount = async () => {
-      if (authStatus === "loading") {
+      if (accountMode === "loading") {
         setAuthState("AUTHENTICATION_LOADING");
         setIsLoading(true);
         return;
       }
-      if (authStatus === "unauthenticated") {
+      if (accountMode === "unauthenticated") {
         if (isLoggingOut.current) {
           setAuthState("NOT_AUTHENTICATED");
           setProfile(null);
@@ -242,8 +291,11 @@ export default function AccountPageContent() {
         setIsLoading(false);
         return;
       }
-      if (authStatus === "error") {
+      if (accountMode === "error") {
         setAuthState("AUTHENTICATION_ERROR");
+        setProfile(null);
+        setOrders([]);
+        setAddresses([]);
         setIsLoading(false);
         setLoadError(authError || "Unable to check your account session.");
         return;
@@ -252,6 +304,56 @@ export default function AccountPageContent() {
       setAuthState("AUTHENTICATION_LOADING");
       setIsLoading(true);
       setLoadError("");
+      setOrdersError("");
+      setSelectedOrderId(null);
+      setOrderDetails(null);
+      setProfile(null);
+      setOrders([]);
+      setAddresses([]);
+
+      if (accountMode === "guest") {
+        setAuthState("GUEST");
+        setProfile({
+          name: guest.name,
+          email: guest.email || "",
+          phone: guest.mobile,
+        });
+
+        try {
+          const guestOrderResults = await fetchGuestOrders(orderAccessEntries);
+          if (!active) return;
+
+          setOrders(
+            guestOrderResults
+              .filter(({ order }) => order)
+              .map(({ order, token }) => ({
+                id: order.order_number || order.id,
+                orderId: order.id,
+                orderNumber: order.order_number,
+                date: formatOrderDate(order.created_at),
+                amount: Number(order.total_amount || 0),
+                status: formatStatus(order.shipping_status),
+                paymentStatus: formatStatus(order.payment_status),
+                items: Array.isArray(order.items) ? order.items : [],
+                guestOrderDetails: order,
+                guestOrderToken: token,
+              })),
+          );
+          const firstOrderError = guestOrderResults.find(({ error }) => error)?.error;
+          setOrdersError(
+            firstOrderError
+              ? firstOrderError.message || "Some guest orders could not be loaded."
+              : "",
+          );
+        } catch (error) {
+          if (!active) return;
+          setOrdersError(error.message || "Unable to load guest orders.");
+        } finally {
+          if (active) setIsLoading(false);
+        }
+        return;
+      }
+
       try {
         const profileResult = await apiRequest("customer/profile");
         if (!active) return;
@@ -264,7 +366,6 @@ export default function AccountPageContent() {
           phone: customer.phone || customer.mobile,
           account_status: customer.account_status,
         });
-        setProfileOverride(null);
 
         const [ordersResult, addressesResult] = await Promise.all([
           apiRequest("customer/orders"),
@@ -275,27 +376,18 @@ export default function AccountPageContent() {
         setOrders(
           (ordersResult.data?.orders || []).map((order) => {
             const status = order.shipping_status
-              ? order.shipping_status.charAt(0) +
-                order.shipping_status.slice(1).toLowerCase()
+              ? formatStatus(order.shipping_status)
               : "Pending";
-            const date = order.created_at
-              ? new Intl.DateTimeFormat("en-IN", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                }).format(new Date(order.created_at))
-              : "";
             const items = Array.isArray(order.items) ? order.items : [];
             return {
               id: order.order_number || order.id,
               orderId: order.id,
-              date,
-              product:
-                items.map((item) => item.product_name).filter(Boolean).join(", ") ||
-                "Order",
+              orderNumber: order.order_number,
+              date: formatOrderDate(order.created_at),
               amount: Number(order.total_amount || 0),
               status,
-              paymentStatus: order.payment_status,
+              paymentStatus: formatStatus(order.payment_status),
+              items,
             };
           }),
         );
@@ -312,7 +404,9 @@ export default function AccountPageContent() {
           setProfile(null);
           setOrders([]);
           setAddresses([]);
-          router.replace("/login?redirect=%2Faccount");
+          if (!(guestReady && guest)) {
+            router.replace("/login?redirect=%2Faccount");
+          }
           return;
         }
         setLoadError(error.message || "Unable to load account data.");
@@ -325,7 +419,17 @@ export default function AccountPageContent() {
     return () => {
       active = false;
     };
-  }, [authStatus, authCustomer, authError, checkSession, router]);
+  }, [
+    accountMode,
+    authStatus,
+    authCustomer,
+    authError,
+    checkSession,
+    guest,
+    guestReady,
+    orderAccessEntries,
+    router,
+  ]);
 
   const handleProfileSave = async (event) => {
     event.preventDefault();
@@ -348,7 +452,6 @@ export default function AccountPageContent() {
         account_status: customer.account_status,
       };
       setProfile(updatedProfile);
-      setProfileOverride(updatedProfile);
       setProfileDraft(null);
       setIsEditingProfile(false);
       toast.success("Profile updated successfully.");
@@ -441,15 +544,30 @@ export default function AccountPageContent() {
     }
   };
 
-  const showOrderDetails = async (orderId, trigger) => {
+  const showOrderDetails = async (order, trigger) => {
+    if (!order) return;
     orderDetailsTrigger.current = trigger;
-    setSelectedOrderId(orderId);
+    setSelectedOrderId(order.orderId);
     setOrderDetails(null);
     setOrderDetailsError("");
-    setOrderDetailsLoading(true);
     const requestVersion = ++orderDetailsRequestVersion.current;
+
+    if (isGuestMode) {
+      if (!order.guestOrderDetails) {
+        setOrderDetailsError("Verified order details are unavailable.");
+        setOrderDetailsLoading(false);
+        return;
+      }
+      setOrderDetails(order.guestOrderDetails);
+      setOrderDetailsLoading(false);
+      return;
+    }
+
+    setOrderDetailsLoading(true);
     try {
-      const response = await apiRequest(`customer/orders/${orderId}`);
+      const response = await apiRequest(
+        `customer/orders/${encodeURIComponent(order.orderId)}`,
+      );
       if (requestVersion !== orderDetailsRequestVersion.current) return;
       const fetchedOrder = response.data?.order;
       if (!fetchedOrder) {
@@ -492,19 +610,36 @@ export default function AccountPageContent() {
   }, [selectedOrderId, closeOrderDetails]);
 
   const handleLogout = async () => {
+    if (isGuestMode) {
+      try {
+        isLoggingOut.current = true;
+        exitGuest();
+        setProfile(null);
+        setOrders([]);
+        setAddresses([]);
+        toast.success("Guest session ended.");
+        router.push("/");
+        router.refresh();
+      } catch (error) {
+        isLoggingOut.current = false;
+        toast.error(error.message || "Unable to exit guest mode.");
+      }
+      return;
+    }
+
     try {
       isLoggingOut.current = true;
       await logoutSession();
       clearCart();
       clearWishlist();
       setProfile(null);
-      setProfileOverride(null);
       setOrders([]);
       setAddresses([]);
       toast.success("Signed out successfully");
       router.push("/");
       router.refresh();
     } catch (error) {
+      isLoggingOut.current = false;
       toast.error(error.message || "Unable to sign out. Please try again.");
     }
   };
@@ -559,6 +694,9 @@ export default function AccountPageContent() {
     .join("")
     .toUpperCase();
   const displayedSection = mobileSection || activeSection;
+  const selectedOrder = orders.find(
+    (order) => order.orderId === selectedOrderId,
+  );
 
   return (
     <>
@@ -605,6 +743,18 @@ export default function AccountPageContent() {
             <div className="flex w-full flex-col gap-1 md:w-max md:flex-row lg:w-full lg:flex-col">
               {navigationItems.map((item, index) => {
               const Icon = item.icon;
+              const label =
+                item.id === "logout" && isGuestMode
+                  ? "Exit Guest Mode"
+                  : item.label;
+              const mobileLabel =
+                item.id === "logout" && isGuestMode
+                  ? "Exit Guest Mode"
+                  : item.mobileLabel || label;
+              const compactLabel =
+                item.id === "logout" && isGuestMode
+                  ? "Exit Guest Mode"
+                  : item.compactLabel || mobileLabel;
               const isActive =
                 item.id !== "logout" &&
                 (mobileSection
@@ -647,11 +797,11 @@ export default function AccountPageContent() {
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-[#C99524]" />
-                    <span className="md:hidden">{item.mobileLabel || item.label}</span>
+                    <span className="md:hidden">{mobileLabel}</span>
                     <span className="hidden md:inline lg:hidden">
-                      {item.compactLabel || item.mobileLabel || item.label}
+                      {compactLabel}
                     </span>
-                    <span className="hidden lg:inline">{item.label}</span>
+                    <span className="hidden lg:inline">{label}</span>
                     {isActive && (
                       <span className="ml-auto h-1.5 w-1.5 rotate-45 bg-[#C99524]" />
                     )}
@@ -704,7 +854,11 @@ export default function AccountPageContent() {
               title="Personal information"
               description="Your details for a more personal Shringar experience."
               action={
-                !isEditingProfile && (
+                isGuestMode ? (
+                  <span className="rounded-full border border-[#D9B76A] bg-white px-3 py-1 font-sans text-[9px] font-bold tracking-[0.16em] text-[#8B681B]">
+                    GUEST ACCOUNT
+                  </span>
+                ) : !isEditingProfile && (
                   <OutlineButton
                     onClick={() => {
                       setProfileDraft(profile);
@@ -789,7 +943,7 @@ export default function AccountPageContent() {
                       EMAIL ADDRESS
                     </p>
                     <p className="mt-1 break-all font-sans text-sm text-[#6B5A4E]">
-                      {profile.email}
+                    {profile.email || "Not collected"}
                     </p>
                   </div>
                   <div>
@@ -803,6 +957,17 @@ export default function AccountPageContent() {
                 </div>
               </div>
             )}
+            {isGuestMode && (
+              <p className="mt-5 border-t border-[#E5D8C8] pt-4 font-sans text-xs leading-5 text-[#6B5A4E]">
+                Guest details belong to this browser session and cannot be edited
+                here. Sign in with email OTP to manage a customer profile.
+              </p>
+            )}
+            {isGuestMode && guestSessionError && (
+              <p role="alert" className="mt-3 font-sans text-xs text-[#A65346]">
+                {guestSessionError}
+              </p>
+            )}
           </AccountPanel>
           )}
 
@@ -813,6 +978,14 @@ export default function AccountPageContent() {
               title="Recent Orders"
               description="A little look back at the pieces you have chosen."
             />
+            {ordersError && (
+              <p
+                role="alert"
+                className="mb-4 rounded-control border border-[#E6C7C2] bg-white p-3 font-sans text-xs leading-5 text-[#9A5147]"
+              >
+                {ordersError}
+              </p>
+            )}
             <div className="divide-y divide-[#E5D8C8]">
               {orders.length === 0 ? (
                 <p className="py-4 font-sans text-xs leading-5 text-[#6B5A4E]">
@@ -823,34 +996,72 @@ export default function AccountPageContent() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="font-sans text-[10px] font-bold tracking-[0.12em] text-[#21130D]">
-                        ORDER #{order.id}
+                        ORDER #{order.orderNumber || order.id}
                       </p>
                       <p className="mt-1 font-sans text-[10px] text-[#9A8B7E]">
                         {order.date}
                       </p>
                     </div>
-                    <span
-                      className={`border px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] ${
-                        orderStatusClasses[order.status] ||
-                        "border-[#E5D8C8] bg-[#F5EBDD] text-[#6B5A4E]"
-                      }`}
-                    >
-                      {order.status.toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="break-words font-heading text-lg leading-tight text-[#21130D] sm:text-xl">
-                        {order.product}
-                      </p>
-                      <p className="mt-1 font-sans text-sm font-semibold text-[#6B5A4E]">
-                        {formatPrice(order.amount)}
-                      </p>
+                    <div className="flex flex-wrap gap-2">
+                      <span
+                        className={`border px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] ${
+                          orderStatusClasses[order.status] ||
+                          "border-[#E5D8C8] bg-[#F5EBDD] text-[#6B5A4E]"
+                        }`}
+                      >
+                        {order.status.toUpperCase()}
+                      </span>
+                      <span className="border border-[#E5D8C8] bg-white px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                        {order.paymentStatus.toUpperCase()}
+                      </span>
                     </div>
+                  </div>
+                  <div className="mt-4 divide-y divide-[#E5D8C8] border-y border-[#E5D8C8]">
+                    {order.items.map((item, index) => (
+                      <div
+                        key={`${item.product_id || item.product_name}-${item.variant_id || item.variant_name || index}`}
+                        className="flex items-start gap-3 py-3"
+                      >
+                        {item.product_image ? (
+                          <Image
+                            src={item.product_image}
+                            alt={item.product_name || "Ordered product"}
+                            width={56}
+                            height={56}
+                            unoptimized={isRemoteImage(item.product_image)}
+                            className="h-14 w-14 shrink-0 rounded-control border border-[#E5D8C8] object-cover"
+                          />
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className="h-14 w-14 shrink-0 rounded-control bg-[#F5EBDD]"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words font-heading text-base leading-tight text-[#21130D]">
+                            {item.product_name || "Order item"}
+                          </p>
+                          {item.variant_name && (
+                            <p className="mt-1 font-sans text-xs text-[#6B5A4E]">
+                              {item.variant_name}
+                            </p>
+                          )}
+                          <p className="mt-1 font-sans text-[10px] text-[#9A8B7E]">
+                            Qty {item.quantity} · {formatPrice(item.unit_price)} each
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-sans text-xs font-semibold text-[#6B5A4E]">
+                          {formatPrice(item.line_total)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-sans text-sm font-semibold text-[#6B5A4E]">
+                      Total {formatPrice(order.amount)}
+                    </p>
                     <OutlineButton
-                      onClick={(event) =>
-                        showOrderDetails(order.orderId, event.currentTarget)
-                      }
+                      onClick={(event) => showOrderDetails(order, event.currentTarget)}
                       className="w-full sm:w-auto"
                     >
                       VIEW ORDER
@@ -988,69 +1199,81 @@ export default function AccountPageContent() {
               title="Saved Addresses"
               description="Your preferred places for receiving Shringar orders."
               action={
-                <OutlineButton
-                  onClick={openNewAddressForm}
-                  disabled={addresses.length >= 3 && !isAddressFormOpen}
-                >
-                  <FiArrowRight className="h-3.5 w-3.5" />
-                  ADD ADDRESS
-                </OutlineButton>
+                !isGuestMode && (
+                  <OutlineButton
+                    onClick={openNewAddressForm}
+                    disabled={addresses.length >= 3 && !isAddressFormOpen}
+                  >
+                    <FiArrowRight className="h-3.5 w-3.5" />
+                    ADD ADDRESS
+                  </OutlineButton>
+                )
               }
             />
-            <p className="mb-4 font-sans text-[10px] text-[#9A8B7E]">
-              {addresses.length} of 3 saved addresses
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {addresses.length === 0 ? (
-                <p className="font-sans text-xs leading-5 text-[#6B5A4E]">
-                  No saved addresses.
+            {isGuestMode ? (
+              <p className="font-sans text-xs leading-5 text-[#6B5A4E]">
+                Guest checkout does not include a saved address book. Delivery
+                addresses are stored with verified guest orders and can be viewed
+                in their order details.
+              </p>
+            ) : (
+              <>
+                <p className="mb-4 font-sans text-[10px] text-[#9A8B7E]">
+                  {addresses.length} of 3 saved addresses
                 </p>
-              ) : addresses.map((address) => (
-                <article
-                  key={address.id}
-                  className="rounded-control border border-[#E5D8C8] bg-[#F5EBDD]/60 p-4 sm:p-5"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2 font-sans text-[9px] font-bold tracking-[0.18em] text-[#C99524]">
-                      <FiMapPin className="h-3.5 w-3.5" />
-                      {(address.label || "Address").toUpperCase()}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      {address.is_default && (
-                        <span className="rounded-full bg-[#E8D6A9] px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] text-[#6B5A4E]">
-                          DEFAULT
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {addresses.length === 0 ? (
+                    <p className="font-sans text-xs leading-5 text-[#6B5A4E]">
+                      No saved addresses.
+                    </p>
+                  ) : addresses.map((address) => (
+                    <article
+                      key={address.id}
+                      className="rounded-control border border-[#E5D8C8] bg-[#F5EBDD]/60 p-4 sm:p-5"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex items-center gap-2 font-sans text-[9px] font-bold tracking-[0.18em] text-[#C99524]">
+                          <FiMapPin className="h-3.5 w-3.5" />
+                          {(address.label || "Address").toUpperCase()}
                         </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openEditAddressForm(address)}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-action px-2 font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
-                      >
-                        <FiEdit2 aria-hidden="true" className="h-3.5 w-3.5" />
-                        EDIT
-                      </button>
-                    </div>
-                  </div>
-                  <p className="mt-4 font-heading text-lg text-[#21130D]">
-                    {address.recipient_name}
-                  </p>
-                  <p className="mt-1 font-sans text-xs leading-5 text-[#6B5A4E]">
-                    {address.address_line_1}
-                    {address.address_line_2 ? (
-                      <>
+                        <div className="flex items-center gap-3">
+                          {address.is_default && (
+                            <span className="rounded-full bg-[#E8D6A9] px-2.5 py-1 font-sans text-[8px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                              DEFAULT
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditAddressForm(address)}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-action px-2 font-sans text-[9px] font-bold tracking-[0.14em] text-[#6B5A4E] transition-colors hover:bg-white hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                          >
+                            <FiEdit2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            EDIT
+                          </button>
+                        </div>
+                      </div>
+                      <p className="mt-4 font-heading text-lg text-[#21130D]">
+                        {address.recipient_name}
+                      </p>
+                      <p className="mt-1 font-sans text-xs leading-5 text-[#6B5A4E]">
+                        {address.address_line_1}
+                        {address.address_line_2 ? (
+                          <>
+                            <br />
+                            {address.address_line_2}
+                          </>
+                        ) : null}
                         <br />
-                        {address.address_line_2}
-                      </>
-                    ) : null}
-                    <br />
-                    {[address.city, address.state, address.postal_code].filter(Boolean).join(", ")}
-                    <br />
-                    {address.country}
-                  </p>
-                </article>
-              ))}
-            </div>
-            {isAddressFormOpen && (
+                        {[address.city, address.state, address.postal_code].filter(Boolean).join(", ")}
+                        <br />
+                        {address.country}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+            {!isGuestMode && isAddressFormOpen && (
               <form
                 onSubmit={handleAddressSave}
                 noValidate
@@ -1290,7 +1513,7 @@ export default function AccountPageContent() {
               </p>
               <OutlineButton
                 onClick={() =>
-                  showOrderDetails(selectedOrderId, orderDetailsTrigger.current)
+                  showOrderDetails(selectedOrder, orderDetailsTrigger.current)
                 }
                 className="mt-4"
               >
@@ -1326,9 +1549,24 @@ export default function AccountPageContent() {
                   {(orderDetails.items || []).map((item, index) => (
                     <div
                       key={`${item.product_id || item.product_name}-${index}`}
-                      className="flex items-start justify-between gap-4 py-3"
+                      className="flex items-start gap-3 py-3"
                     >
-                      <div className="min-w-0">
+                      {item.product_image ? (
+                        <Image
+                          src={item.product_image}
+                          alt={item.product_name || "Ordered product"}
+                          width={64}
+                          height={64}
+                          unoptimized={isRemoteImage(item.product_image)}
+                          className="h-16 w-16 shrink-0 rounded-control border border-[#E5D8C8] object-cover"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="h-16 w-16 shrink-0 rounded-control bg-[#F5EBDD]"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
                         <p className="break-words font-sans text-sm font-medium text-[#21130D]">
                           {item.product_name}
                         </p>
@@ -1338,7 +1576,7 @@ export default function AccountPageContent() {
                           </p>
                         )}
                         <p className="mt-1 font-sans text-[10px] text-[#9A8B7E]">
-                          Quantity: {item.quantity}
+                          Quantity: {item.quantity} · {formatPrice(item.unit_price)} each
                         </p>
                       </div>
                       <span className="shrink-0 font-sans text-sm font-semibold text-[#21130D]">
@@ -1367,6 +1605,24 @@ export default function AccountPageContent() {
                   </p>
                 </div>
               )}
+              <OrderTimeline
+                orderId={orderDetails.id}
+                timeline={orderDetails.timeline}
+                trackingEvents={orderDetails.tracking_events}
+                shipment={orderDetails.shipment}
+                currentStatus={orderDetails.shipping_status}
+              />
+              <div className="mt-5 flex justify-end">
+                <DownloadInvoiceButton
+                  orderId={orderDetails.id || selectedOrder?.orderId}
+                  orderNumber={orderDetails.order_number || selectedOrder?.orderNumber}
+                  paymentStatus={orderDetails.payment_status}
+                  shippingStatus={orderDetails.shipping_status}
+                  accountType={isGuestMode ? "guest" : "customer"}
+                  guestToken={selectedOrder?.guestOrderToken}
+                  className="w-full sm:w-auto"
+                />
+              </div>
             </>
           ) : null}
         </section>
@@ -1374,4 +1630,8 @@ export default function AccountPageContent() {
     )}
     </>
   );
+}
+
+export default function AccountPageContent() {
+  return <AccountDashboardContent />;
 }

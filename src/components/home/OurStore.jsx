@@ -59,6 +59,7 @@ export default function OurStore({ store }) {
               src={store.image}
               alt={`${store.name} storefront in Kamareddy`}
               fill
+              loading="eager"
               sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 1024px) calc(100vw - 4rem), 1200px"
               className="object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
             />

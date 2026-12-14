@@ -10,7 +10,14 @@ import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { toast } from "sonner";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import ProductStockBadge from "@/components/product/ProductStockBadge";
 import { apiRequest } from "@/lib/apiClient";
+import { getProductBadge } from "@/utils/productBadge";
+import {
+  getProductAvailableStock,
+  getProductStockStatus,
+} from "@/utils/productAvailability";
+import { getDisplayableProductSku } from "@/utils/productSku";
 
 function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
@@ -44,27 +51,24 @@ export default function Products() {
         throw new Error("The featured products API returned invalid data.");
       }
 
-      const products = response.data.products
-        .map((product) => {
-          const image =
-            product.images?.find((item) => item.is_primary)?.image_url ||
-            product.images?.[0]?.image_url ||
-            null;
-          return {
-            ...product,
-            category: product.category?.name || "",
-            image,
-            price: Number(product.price),
-            originalPrice:
-              product.original_price == null
-                ? null
-                : Number(product.original_price),
-            badge: product.featured
-              ? "FEATURED"
-              : product.badges?.[0] || null,
-            href: `/product/${encodeURIComponent(product.slug)}`,
-          };
-        });
+      const products = response.data.products.map((product) => {
+        const image =
+          product.images?.find((item) => item.is_primary)?.image_url ||
+          product.images?.[0]?.image_url ||
+          null;
+        return {
+          ...product,
+          category: product.category?.name || "",
+          image,
+          price: Number(product.price),
+          originalPrice:
+            product.original_price == null
+              ? null
+              : Number(product.original_price),
+          badge: getProductBadge(product),
+          href: `/product/${encodeURIComponent(product.slug)}`,
+        };
+      });
 
       hasFeaturedProducts.current = products.length > 0;
       setFeaturedProducts(products);
@@ -93,15 +97,24 @@ export default function Products() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("sgs-products-updated", refreshFeaturedProducts);
-      window.removeEventListener("sgs-inventory-updated", refreshFeaturedProducts);
+      window.removeEventListener(
+        "sgs-products-updated",
+        refreshFeaturedProducts,
+      );
+      window.removeEventListener(
+        "sgs-inventory-updated",
+        refreshFeaturedProducts,
+      );
       window.removeEventListener("focus", refreshFeaturedProducts);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadFeaturedProducts]);
 
   return (
-    <section id="products" className="overflow-hidden bg-[#F5EBDD] py-20 sm:py-24 lg:py-28">
+    <section
+      id="products"
+      className="overflow-hidden bg-[#F5EBDD] py-20 sm:py-24 lg:py-28"
+    >
       <div className="mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12">
         {/* Section Header */}
         <motion.div
@@ -149,24 +162,6 @@ export default function Products() {
               </motion.span>
             </h2>
           </div>
-
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, x: 30 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{
-              duration: shouldReduceMotion ? 0 : 0.7,
-              delay: shouldReduceMotion ? 0 : 0.2,
-            }}
-          >
-            <Link
-              href="/products"
-              className="group inline-flex w-fit items-center gap-3 border-b border-[#C99524] pb-2 font-sans text-[10px] font-bold tracking-[0.2em] text-[#21130D] transition-colors duration-300 hover:text-[#C99524]"
-            >
-              VIEW ALL PRODUCTS
-              <FiArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-            </Link>
-          </motion.div>
         </motion.div>
 
         {/* Products Grid */}
@@ -180,8 +175,7 @@ export default function Products() {
             },
           }}
           initial={shouldReduceMotion ? false : "hidden"}
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.08 }}
+          animate={status === "ready" ? "visible" : "hidden"}
           className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 sm:gap-y-12 lg:grid-cols-4"
         >
           {status === "loading" &&
@@ -200,7 +194,8 @@ export default function Products() {
           {status === "error" && (
             <div className="col-span-full py-8 text-center">
               <p role="alert" className="font-sans text-sm text-[#6B5A4E]">
-                {error?.message || "Featured products are unavailable right now."}
+                {error?.message ||
+                  "Featured products are unavailable right now."}
               </p>
               <button
                 type="button"
@@ -218,181 +213,210 @@ export default function Products() {
             </p>
           )}
 
-          {status === "ready" && featuredProducts.map((product, index) => {
-            const wishlistActive = isInWishlist(product.id);
+          {status === "ready" &&
+            featuredProducts.map((product, index) => {
+              const wishlistActive = isInWishlist(product.id);
+              const stockStatus = getProductStockStatus(product);
+              const availableStock = getProductAvailableStock(product);
+              const isOutOfStock =
+                stockStatus === "out_of_stock" || availableStock <= 0;
 
-            return (
-              <motion.article
-                key={product.id}
-                variants={{
-                  hidden: {
-                    opacity: shouldReduceMotion ? 1 : 0,
-                    y: shouldReduceMotion ? 0 : 50,
-                  },
-                  visible: {
-                    opacity: 1,
-                    y: 0,
-                    transition: {
-                      duration: shouldReduceMotion ? 0 : 0.7,
-                      ease: [0.22, 1, 0.36, 1],
+              return (
+                <motion.article
+                  key={product.id}
+                  variants={{
+                    hidden: {
+                      opacity: shouldReduceMotion ? 1 : 0,
+                      y: shouldReduceMotion ? 0 : 50,
                     },
-                  },
-                }}
-                whileHover={shouldReduceMotion ? undefined : { y: -6 }}
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.35,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="group"
-              >
-                {/* Product Image */}
-                <div className="relative overflow-hidden rounded-card bg-[#FCF8F2] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
-                  <Link href={product.href} className="block">
-                    <motion.div
-                      className="relative aspect-[4/5] overflow-hidden"
-                      whileHover={shouldReduceMotion ? undefined : { scale: 1.01 }}
-                      transition={{ duration: shouldReduceMotion ? 0 : 0.5 }}
-                    >
-                      {product.image && (
-                        <Image
-                          src={product.image}
-                          alt={product.name}
-                          fill
-                          loading={index === 0 ? "eager" : "lazy"}
-                          unoptimized={isRemoteImage(product.image)}
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 25vw"
-                          className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                        />
-                      )}
-
-                      {/* Image Overlay */}
-                      <div className="absolute inset-0 bg-[#21130D]/0 transition-colors duration-500 group-hover:bg-[#21130D]/10" />
-                    </motion.div>
-                  </Link>
-
-                  {/* Badge */}
-                  {product.badge && (
-                    <motion.span
-                      initial={
-                        shouldReduceMotion ? false : { opacity: 0, x: -15 }
-                      }
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{
-                        duration: shouldReduceMotion ? 0 : 0.5,
-                        delay: shouldReduceMotion ? 0 : 0.15,
-                      }}
-                      className="absolute left-3 top-3 rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[8px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4"
-                    >
-                      {product.badge}
-                    </motion.span>
-                  )}
-
-                  {/* Wishlist */}
-                  <motion.button
-                    type="button"
-                    whileHover={shouldReduceMotion ? undefined : { scale: 1.08 }}
-                    whileTap={shouldReduceMotion ? undefined : { scale: 0.9 }}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-
-                      if (wishlistActive) {
-                        removeFromWishlist(product.id);
-                        toast.success("Removed from wishlist");
-                      } else {
-                        addToWishlist(product);
-                        toast.success("Added to wishlist", {
-                          description: `${product.name} has been added to your wishlist.`,
-                        });
-                      }
-                    }}
-                    aria-label={`${wishlistActive ? "Remove" : "Add"} ${product.name} ${wishlistActive ? "from" : "to"} wishlist`}
-                    aria-pressed={wishlistActive}
-                    className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#FCF8F2]/90 transition-all duration-300 hover:bg-[#C99524] sm:right-4 sm:top-4 sm:h-10 sm:w-10 ${
-                      wishlistActive ? "text-[#C99524]" : "text-[#21130D]"
-                    }`}
-                  >
-                    <motion.div
-                      animate={
-                        shouldReduceMotion
-                          ? { scale: 1 }
-                          : wishlistActive
-                            ? { scale: [1, 1.25, 1] }
-                            : { scale: 1 }
-                      }
-                      transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
-                    >
-                      <FiHeart
-                        className="h-4 w-4"
-                        fill={wishlistActive ? "currentColor" : "none"}
-                      />
-                    </motion.div>
-                  </motion.button>
-
-                  {/* Add To Cart */}
-                  <motion.button
-                    type="button"
-                    whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-
-                      if (product.variants?.length) {
-                        router.push(product.href);
-                        return;
-                      }
-
-                      addToCart(product);
-
-                      toast.success("Added to cart", {
-                        description: `${product.name} has been added to your cart.`,
-                      });
-                    }}
-                    aria-label={`Add ${product.name} to cart`}
-                    className="absolute bottom-0 left-0 right-0 flex h-11 translate-y-0 items-center justify-center gap-2 rounded-b-card bg-[#21130D] font-sans text-[8px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 md:h-12 md:text-[9px] min-[1025px]:translate-y-full min-[1025px]:group-hover:translate-y-0"
-                  >
-                    <FiShoppingBag className="h-3.5 w-3.5 md:h-4 md:w-4" />
-                    ADD TO CART
-                  </motion.button>
-                </div>
-
-                {/* Product Information */}
-                <motion.div
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 15 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{
-                    duration: shouldReduceMotion ? 0 : 0.5,
-                    delay: shouldReduceMotion ? 0 : 0.15,
+                    visible: {
+                      opacity: 1,
+                      y: 0,
+                      transition: {
+                        duration: shouldReduceMotion ? 0 : 0.7,
+                        ease: [0.22, 1, 0.36, 1],
+                      },
+                    },
                   }}
-                  className="pt-5"
+                  whileHover={shouldReduceMotion ? undefined : { y: -6 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0 : 0.35,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="group"
                 >
-                  <p className="font-sans text-[9px] font-semibold tracking-[0.2em] text-[#9A8B7E]">
-                    {product.category.toUpperCase()}
-                  </p>
+                  {/* Product Image */}
+                  <div className="relative overflow-hidden rounded-card bg-[#FCF8F2] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
+                    <Link href={product.href} className="block">
+                      <motion.div
+                        className="relative aspect-[4/5] overflow-hidden"
+                        whileHover={
+                          shouldReduceMotion ? undefined : { scale: 1.01 }
+                        }
+                        transition={{ duration: shouldReduceMotion ? 0 : 0.5 }}
+                      >
+                        {product.image && (
+                          <Image
+                            src={product.image}
+                            alt={product.name}
+                            fill
+                            loading={index === 0 ? "eager" : "lazy"}
+                            unoptimized={isRemoteImage(product.image)}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 25vw"
+                            className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
+                        )}
 
-                  <Link href={product.href}>
-                    <h3 className="mt-2 font-heading text-xl leading-tight text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-2xl">
-                      {product.name}
-                    </h3>
-                  </Link>
+                        {/* Image Overlay */}
+                        <div className="absolute inset-0 bg-[#21130D]/0 transition-colors duration-500 group-hover:bg-[#21130D]/10" />
+                      </motion.div>
+                    </Link>
 
-                  <div className="mt-3 flex items-center gap-3">
-                    <span className="font-sans text-sm font-bold text-[#21130D]">
-                      {formatPrice(product.price)}
-                    </span>
-
-                    {product.originalPrice > product.price && (
-                      <span className="font-sans text-xs text-[#9A8B7E] line-through">
-                        {formatPrice(product.originalPrice)}
-                      </span>
+                    {/* Badge */}
+                    {product.badge && (
+                      <div className="absolute left-3 top-3 z-10 flex flex-col items-start gap-1 sm:left-4 sm:top-4">
+                        <motion.span
+                          initial={
+                            shouldReduceMotion ? false : { opacity: 0, x: -15 }
+                          }
+                          whileInView={{ opacity: 1, x: 0 }}
+                          viewport={{ once: true }}
+                          transition={{
+                            duration: shouldReduceMotion ? 0 : 0.5,
+                            delay: shouldReduceMotion ? 0 : 0.15,
+                          }}
+                          className="rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[8px] font-bold tracking-[0.16em] text-[#F5EBDD]"
+                        >
+                          {product.badge}
+                        </motion.span>
+                      </div>
                     )}
+
+                    {/* Wishlist */}
+                    <motion.button
+                      type="button"
+                      whileHover={
+                        shouldReduceMotion ? undefined : { scale: 1.08 }
+                      }
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.9 }}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+
+                        if (wishlistActive) {
+                          removeFromWishlist(product.id);
+                          toast.success("Removed from wishlist");
+                        } else {
+                          addToWishlist(product);
+                          toast.success("Added to wishlist", {
+                            description: `${product.name} has been added to your wishlist.`,
+                          });
+                        }
+                      }}
+                      aria-label={`${wishlistActive ? "Remove" : "Add"} ${product.name} ${wishlistActive ? "from" : "to"} wishlist`}
+                      aria-pressed={wishlistActive}
+                      className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#FCF8F2]/90 transition-all duration-300 hover:bg-[#C99524] sm:right-4 sm:top-4 sm:h-10 sm:w-10 ${
+                        wishlistActive ? "text-[#C99524]" : "text-[#21130D]"
+                      }`}
+                    >
+                      <motion.div
+                        animate={
+                          shouldReduceMotion
+                            ? { scale: 1 }
+                            : wishlistActive
+                              ? { scale: [1, 1.25, 1] }
+                              : { scale: 1 }
+                        }
+                        transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+                      >
+                        <FiHeart
+                          className="h-4 w-4"
+                          fill={wishlistActive ? "currentColor" : "none"}
+                        />
+                      </motion.div>
+                    </motion.button>
+
+                    {/* Add To Cart */}
+                    <motion.button
+                      type="button"
+                      whileTap={
+                        shouldReduceMotion ? undefined : { scale: 0.98 }
+                      }
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+
+                        if (isOutOfStock) return;
+                        if (product.variants?.length) {
+                          router.push(product.href);
+                          return;
+                        }
+
+                        if (!addToCart(product)) {
+                          toast.error("This product is currently unavailable.");
+                          return;
+                        }
+
+                        toast.success("Added to cart", {
+                          description: `${product.name} has been added to your cart.`,
+                        });
+                      }}
+                      disabled={isOutOfStock}
+                      aria-label={`Add ${product.name} to cart`}
+                      className="absolute bottom-0 left-0 right-0 flex h-11 translate-y-0 items-center justify-center gap-2 rounded-b-card bg-[#21130D] font-sans text-[8px] font-bold tracking-[0.18em] text-[#F5EBDD] transition-transform duration-300 disabled:cursor-not-allowed disabled:opacity-65 md:h-12 md:text-[9px] min-[1025px]:translate-y-full min-[1025px]:group-hover:translate-y-0"
+                    >
+                      <FiShoppingBag className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                      ADD TO CART
+                    </motion.button>
                   </div>
-                </motion.div>
-              </motion.article>
-            );
-          })}
+
+                  {/* Product Information */}
+                  <motion.div
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 15 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{
+                      duration: shouldReduceMotion ? 0 : 0.5,
+                      delay: shouldReduceMotion ? 0 : 0.15,
+                    }}
+                    className="pt-5"
+                  >
+                    <p className="font-sans text-[9px] font-semibold tracking-[0.2em] text-[#9A8B7E]">
+                      {product.category.toUpperCase()}
+                    </p>
+
+                    <Link href={product.href}>
+                      <h3 className="mt-2 font-heading text-xl leading-tight text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-2xl">
+                        {product.name}
+                      </h3>
+                    </Link>
+
+                    {getDisplayableProductSku(product.sku) && (
+                      <p className="mt-1 font-sans text-[10px] text-[#9A8B7E] sm:text-xs">
+                        SKU: {getDisplayableProductSku(product.sku)}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                        <span className="font-sans text-sm font-bold text-[#21130D]">
+                          {formatPrice(product.price)}
+                        </span>
+                        {stockStatus && (
+                          <ProductStockBadge status={stockStatus} />
+                        )}
+                      </div>
+
+                      {product.originalPrice > product.price && (
+                        <span className="font-sans text-xs text-[#9A8B7E] line-through">
+                          {formatPrice(product.originalPrice)}
+                        </span>
+                      )}
+                    </div>
+                  </motion.div>
+                </motion.article>
+              );
+            })}
         </motion.div>
 
         {/* Bottom CTA */}
@@ -408,7 +432,7 @@ export default function Products() {
           className="mt-14 flex justify-center sm:mt-16"
         >
           <Link
-            href="#categories"
+            href="/shop"
             className="group inline-flex h-13 items-center gap-4 rounded-lg border border-[#21130D] px-8 font-sans text-[10px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:bg-[#21130D] hover:text-[#F5EBDD]"
           >
             EXPLORE ALL COLLECTIONS

@@ -13,6 +13,8 @@ import {
 } from "react-icons/fi";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import { getProductBadge } from "@/utils/productBadge";
+import ProductStockBadge from "@/components/product/ProductStockBadge";
 
 function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
@@ -38,7 +40,10 @@ export default function WishlistPage() {
       return;
     }
 
-    addToCart(product);
+    if (!addToCart(product)) {
+      toast.error("This product is currently unavailable.");
+      return;
+    }
     toast.success("Added to cart", {
       description: `${product.name} has been added to your cart.`,
     });
@@ -105,7 +110,10 @@ export default function WishlistPage() {
 
             {/* Wishlist Grid */}
             <div className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 sm:gap-y-12 lg:grid-cols-4">
-              {wishlistItems.map((product) => (
+              {wishlistItems.map((product) => {
+                const badge = getProductBadge(product);
+                const stockStatus = product.stockStatus;
+                return (
                 <article key={product.id} className="group">
                   {/* Image */}
                   <div className="relative overflow-hidden rounded-card bg-[#F5EBDD] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
@@ -127,9 +135,9 @@ export default function WishlistPage() {
                     </Link>
 
                     {/* Badge */}
-                    {product.badge && (
+                    {badge && (
                       <span className="absolute left-3 top-3 rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[8px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4">
-                        {product.badge}
+                        {badge}
                       </span>
                     )}
 
@@ -170,10 +178,15 @@ export default function WishlistPage() {
                       </h2>
                     </Link>
 
-                    <div className="mt-3 flex items-center gap-3">
-                      <span className="font-sans text-sm font-bold text-[#21130D]">
-                        {formatPrice(product.price)}
-                      </span>
+                    <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <div className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
+                        <span className="font-sans text-sm font-bold text-[#21130D]">
+                          {formatPrice(product.price)}
+                        </span>
+                        {stockStatus && (
+                          <ProductStockBadge status={stockStatus} />
+                        )}
+                      </div>
 
                       {product.originalPrice > product.price && (
                         <span className="font-sans text-xs text-[#9A8B7E] line-through">
@@ -183,7 +196,8 @@ export default function WishlistPage() {
                     </div>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           </>
         ) : (

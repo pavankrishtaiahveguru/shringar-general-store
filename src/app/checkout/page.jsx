@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -43,6 +44,12 @@ function quotesMatch(left, right) {
     !left ||
     !right ||
     left.coupon?.code !== right.coupon?.code ||
+    left.selectedDeliveryService !== right.selectedDeliveryService ||
+    left.shippingCarrier !== right.shippingCarrier ||
+    left.shippingServiceName !== right.shippingServiceName ||
+    left.deliveryMethod !== right.deliveryMethod ||
+    (left.shipmentWeightGrams ?? null) !==
+      (right.shipmentWeightGrams ?? null) ||
     !["subtotal", "discount", "shipping", "tax", "total"].every(
       (key) => Number(left[key]) === Number(right[key]),
     ) ||
@@ -62,34 +69,145 @@ function quotesMatch(left, right) {
   });
 }
 
-function isValidQuote(quote, expectedItems) {
-  const amounts = ["subtotal", "discount", "shipping", "tax", "total"];
-  return Boolean(
-    quote &&
-      Array.isArray(quote.items) &&
-      quote.items.length === expectedItems.length &&
-      amounts.every(
-        (key) =>
-          (typeof quote[key] === "string" || typeof quote[key] === "number") &&
-          Number.isFinite(Number(quote[key])) &&
-          Number(quote[key]) >= 0,
-      ) &&
-      quote.items.every(
-        (item, index) =>
-          item &&
-          typeof item.productId === "string" &&
-          typeof item.name === "string" &&
-          item.quantity === expectedItems[index].quantity &&
-          (typeof item.unitPrice === "string" ||
-            typeof item.unitPrice === "number") &&
-          (typeof item.lineTotal === "string" ||
-            typeof item.lineTotal === "number") &&
-          Number.isFinite(Number(item.unitPrice)) &&
-          Number(item.unitPrice) >= 0 &&
-          Number.isFinite(Number(item.lineTotal)) &&
-          Number(item.lineTotal) >= 0,
-      ),
-  );
+function getQuoteValidationError(quote, expectedItems) {
+  if (!quote || typeof quote !== "object") {
+    return "The checkout service did not return a quote. Please retry.";
+  }
+  if (!Array.isArray(quote.deliveryOptions)) {
+    return "The checkout service did not return verifiable delivery options. Please retry or contact support.";
+  }
+  if (
+    !Array.isArray(quote.items) ||
+    quote.items.length !== expectedItems.length ||
+    quote.deliveryOptions.length !== 4
+  ) {
+    return "The checkout service returned incomplete order or delivery details. Please retry.";
+  }
+  const amounts = ["subtotal", "discount", "tax"];
+  const hasSelection = typeof quote?.selectedDeliveryService === "string";
+  if (hasSelection) amounts.push("shipping", "total");
+  const valid =
+    quote.deliveryOptions.every(
+      (option) =>
+        option &&
+        typeof option.service === "string" &&
+        typeof option.carrier_name === "string" &&
+        typeof option.service_name === "string" &&
+        typeof option.available === "boolean" &&
+        (option.available
+          ? isValidPrice(option.amount)
+          : typeof option.reason === "string" && option.reason.length > 0),
+    ) &&
+    new Set(quote.deliveryOptions.map((option) => option.service)).size === 4 &&
+    DELIVERY_SERVICE_OPTIONS.every((service) =>
+      quote.deliveryOptions.some((option) => option.service === service.service),
+    ) &&
+    amounts.every(
+      (key) =>
+        (typeof quote[key] === "string" || typeof quote[key] === "number") &&
+        Number.isFinite(Number(quote[key])) &&
+        Number(quote[key]) >= 0,
+    ) &&
+    quote.items.every(
+      (item, index) =>
+        item &&
+        typeof item.productId === "string" &&
+        item.productId ===
+          (expectedItems[index].productId || expectedItems[index].id) &&
+        (item.variantId || null) === (expectedItems[index].variantId || null) &&
+        typeof item.name === "string" &&
+        item.quantity === expectedItems[index].quantity &&
+        (typeof item.unitPrice === "string" ||
+          typeof item.unitPrice === "number") &&
+        (typeof item.lineTotal === "string" ||
+          typeof item.lineTotal === "number") &&
+        Number.isFinite(Number(item.unitPrice)) &&
+        Number(item.unitPrice) >= 0 &&
+        Number.isFinite(Number(item.lineTotal)) &&
+        Number(item.lineTotal) >= 0,
+    ) &&
+    (hasSelection
+      ? quote.deliveryOptions.some(
+          (option) =>
+            option.service === quote.selectedDeliveryService &&
+            option.available &&
+            option.carrier === quote.shippingCarrier &&
+            option.service_name === quote.shippingServiceName &&
+            option.delivery_method === quote.deliveryMethod &&
+            Number(option.amount) === Number(quote.shipping),
+        ) &&
+        quote.shippingService === quote.selectedDeliveryService
+      : quote.shipping === null &&
+        quote.total === null &&
+        quote.shippingCarrier === null &&
+        quote.shippingServiceName === null &&
+        quote.shippingService === null &&
+        quote.deliveryMethod === null) &&
+    (!hasSelection ||
+      (typeof quote.quoteExpiresAt === "string" &&
+        Number.isFinite(new Date(quote.quoteExpiresAt).getTime()) &&
+        new Date(quote.quoteExpiresAt).getTime() > Date.now()));
+  return valid
+    ? null
+    : "The checkout service returned incomplete or invalid order details. Please retry.";
+}
+
+function createDirectCheckoutItem(product, selection) {
+  if (
+    !product ||
+    typeof product !== "object" ||
+    product.slug !== selection.slug ||
+    !product.id ||
+    !product.name ||
+    product.active === false
+  ) {
+    throw new Error("This product could not be verified. Please retry.");
+  }
+
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const activeVariants = variants.filter((variant) => variant.active !== false);
+  const variant = selection.variantId
+    ? activeVariants.find(
+        (candidate) => String(candidate.id) === selection.variantId,
+      )
+    : null;
+  if (selection.variantId && !variant) {
+    throw new Error("The selected product variant is unavailable.");
+  }
+  if (!selection.variantId && activeVariants.length > 0) {
+    throw new Error("Select a product variant before continuing to checkout.");
+  }
+
+  const unitPrice = Number(variant?.price ?? product.price);
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+    throw new Error("The product price is unavailable. Please retry.");
+  }
+
+  const variantName = variant
+    ? variant.variant_name || variant.size || null
+    : null;
+  const images = Array.isArray(product.images) ? product.images : [];
+  const image =
+    product.image ||
+    images.find((entry) => entry?.is_primary)?.image_url ||
+    images[0]?.image_url ||
+    null;
+
+  return {
+    id: `${product.slug}:${variant?.id || "default"}`,
+    productId: product.id,
+    slug: product.slug,
+    variant: variantName,
+    variantId: variant?.id || null,
+    variantName,
+    quantity: selection.quantity,
+    name: product.name,
+    sku: variant?.sku || product.sku || null,
+    image,
+    price: unitPrice,
+    weight: product.weight ?? null,
+    weightUnit: product.weight_unit ?? null,
+  };
 }
 
 function isValidOrderPaymentResponse(data, quoteTotal) {
@@ -109,6 +227,62 @@ function isValidOrderPaymentResponse(data, quoteTotal) {
       Number.isInteger(data.razorpay.amount) &&
       data.razorpay.amount === orderTotalPaise,
   );
+}
+
+function getCheckoutErrorMessage(error) {
+  const details = Array.isArray(error?.errors)
+    ? error.errors
+        .map((item) => {
+          const itemName = [
+            item.product_name || item.product_slug || "A cart item",
+            item.variant_name ? `(${item.variant_name})` : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          if (item.code === "OUT_OF_STOCK") {
+            return `${itemName} is out of stock.`;
+          }
+          if (item.code === "INSUFFICIENT_STOCK") {
+            return `Only ${item.available_quantity} of ${itemName} are available.`;
+          }
+          if (item.code === "PRODUCT_UNAVAILABLE") {
+            return `${itemName} is no longer available.`;
+          }
+          if (item.code === "VARIANT_UNAVAILABLE") {
+            return `The selected variant for ${itemName} is no longer available.`;
+          }
+          return item.message || null;
+        })
+        .filter(Boolean)
+    : [];
+  return details.length
+    ? details.join(" ")
+    : error?.message || "Unable to complete checkout.";
+}
+
+function getQuoteFailureMessage(error, guestCheckout) {
+  if (error instanceof ApiError && error.status === 401 && !guestCheckout) {
+    return "Your customer session expired. Sign in again before checking delivery options.";
+  }
+  if (error instanceof ApiError && error.status === 0) {
+    return "The checkout service could not be reached. Check your connection and retry.";
+  }
+  if (
+    error instanceof ApiError &&
+    error.status === 502 &&
+    /checkout service (?:did not return|returned)/i.test(error.message)
+  ) {
+    return error.message;
+  }
+  if (error instanceof ApiError && error.status >= 500) {
+    return "Checkout pricing is temporarily unavailable. Please retry.";
+  }
+  return getCheckoutErrorMessage(error);
+}
+
+function getCheckoutLoginUrl() {
+  const redirect = `${window.location.pathname}${window.location.search}`;
+  return `/login?redirect=${encodeURIComponent(redirect)}`;
 }
 
 let razorpayScriptPromise;
@@ -153,9 +327,72 @@ const emptyAddress = {
   is_default: true,
 };
 
+const DELIVERY_SERVICE_OPTIONS = [
+  {
+    service: "DELHIVERY_SURFACE",
+    carrier_name: "Delhivery One",
+    service_name: "Surface",
+  },
+  {
+    service: "DTDC_SURFACE",
+    carrier_name: "DTDC",
+    service_name: "Surface",
+  },
+  {
+    service: "DTDC_AIR",
+    carrier_name: "DTDC",
+    service_name: "Air",
+  },
+  {
+    service: "RAPIDO_LOCAL",
+    carrier_name: "Rapido",
+    service_name: "Local Kamareddy Delivery",
+  },
+];
+
+const DELIVERY_SERVICE_FAILURE_MESSAGES = {
+  DELHIVERY_SURFACE:
+    "A Delhivery rate could not be verified. Live rate support is not configured.",
+  DTDC_SURFACE:
+    "DTDC Surface rates cannot be verified until its official API and credentials are configured.",
+  DTDC_AIR:
+    "DTDC Air rates cannot be verified until its official API and credentials are configured.",
+  RAPIDO_LOCAL:
+    "Rapido availability and product prices could not be verified. Retry the quote.",
+};
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { cartItems, clearCart } = useCart();
+  const [checkoutSelectionReady, setCheckoutSelectionReady] = useState(false);
+  const [checkoutSelectionMode, setCheckoutSelectionMode] = useState(false);
+  const [checkoutSelection, setCheckoutSelection] = useState(null);
+  const [checkoutSelectionError, setCheckoutSelectionError] = useState("");
+  const [directProductState, setDirectProductState] = useState(null);
+  const [directProductRetryVersion, setDirectProductRetryVersion] = useState(0);
+  const directProductKey = checkoutSelection
+    ? `${checkoutSelection.slug}:${checkoutSelection.variantId || "default"}`
+    : null;
+  const directProduct =
+    directProductState?.key === directProductKey &&
+    directProductState.status === "loaded"
+      ? directProductState.product
+      : null;
+  const directProductError =
+    directProductState?.key === directProductKey &&
+    directProductState.status === "error"
+      ? directProductState.error
+      : "";
+  const directProductLoading =
+    checkoutSelectionMode &&
+    Boolean(checkoutSelection) &&
+    !directProduct &&
+    !directProductError;
+  const checkoutItems = useMemo(() => {
+    if (!checkoutSelectionMode) return cartItems;
+    return directProduct ? [directProduct] : [];
+  }, [cartItems, checkoutSelectionMode, directProduct]);
+  const isDirectPurchase = checkoutSelectionMode;
   const { status: authStatus, customer, checkSession } = useCustomerAuth();
   const {
     guest,
@@ -186,14 +423,105 @@ export default function CheckoutPage() {
   const [currentStep, setCurrentStep] = useState(1);
   const [couponCode, setCouponCode] = useState("");
   const [appliedCouponCode, setAppliedCouponCode] = useState("");
+  const [selectedDeliveryService, setSelectedDeliveryService] = useState(null);
   const [quoteResult, setQuoteResult] = useState(null);
   const [quoteFailure, setQuoteFailure] = useState(null);
   const [quoteRetryVersion, setQuoteRetryVersion] = useState(0);
+  const [quoteExpired, setQuoteExpired] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [paymentReviewRequired, setPaymentReviewRequired] = useState(false);
   const paymentInProgress = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const isDirect = params.get("purchase") === "buy-now";
+      setCheckoutSelectionMode(isDirect);
+      if (isDirect) {
+        const slug = params.get("slug")?.trim() || "";
+        const variantId = params.get("variant_id") || null;
+        const quantity = Number(params.get("quantity"));
+        if (
+          !slug ||
+          !Number.isInteger(quantity) ||
+          quantity < 1 ||
+          (variantId &&
+            !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(variantId))
+        ) {
+          setCheckoutSelectionError(
+            "The Buy Now selection is invalid. Return to the product page and try again.",
+          );
+        } else {
+          setCheckoutSelection({ slug, variantId, quantity });
+        }
+      }
+      setCheckoutSelectionReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !checkoutSelectionReady ||
+      !checkoutSelectionMode ||
+      !checkoutSelection ||
+      !directProductKey
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    apiRequest(
+      `products/slug/${encodeURIComponent(checkoutSelection.slug)}`,
+      { cache: "no-store" },
+    )
+      .then((response) => {
+        if (!active) return;
+        const product = createDirectCheckoutItem(
+          response.data?.product,
+          checkoutSelection,
+        );
+        setDirectProductState({
+          key: directProductKey,
+          status: "loaded",
+          product,
+          error: "",
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        const message =
+          error instanceof ApiError && error.status === 404
+            ? "This product could not be found or is no longer available."
+            : error instanceof ApiError && [401, 403].includes(error.status)
+              ? "The product service could not authorize this request. Refresh and retry."
+              : error instanceof ApiError && error.status >= 500
+                ? "The product service is temporarily unavailable. Please retry."
+                : error.message ||
+                  "Unable to load this product. Please check your connection and retry.";
+        console.error("Unable to load the Buy Now product.", {
+          status: error?.status || 0,
+        });
+        setDirectProductState({
+          key: directProductKey,
+          status: "error",
+          product: null,
+          error: message,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    checkoutSelectionReady,
+    checkoutSelectionMode,
+    checkoutSelection,
+    directProductKey,
+    directProductRetryVersion,
+  ]);
 
   const guestIdentityErrors = useMemo(() => {
     if (!isGuest) return {};
@@ -252,12 +580,18 @@ export default function CheckoutPage() {
     addresses.find((address) => address.id === selectedAddressId) || null;
   const addressesLoading =
     authStatus === "authenticated" && !addressesLoaded;
+  const activeDeliveryPincode =
+    !isGuest && selectedAddressId && !showAddressForm
+      ? selectedAddress?.postal_code || ""
+      : newAddress.postal_code || "";
   const hasValidDeliveryPincode = /^\d{6}$/.test(
-    (newAddress.postal_code || "").trim(),
+    activeDeliveryPincode.trim(),
   );
   const quoteRequestReady =
+    checkoutSelectionReady &&
+    !checkoutSelectionError &&
     authStatus !== "loading" &&
-    cartItems.length > 0 &&
+    checkoutItems.length > 0 &&
     (authStatus === "authenticated"
       ? Boolean(
           (selectedAddressId && !showAddressForm) ||
@@ -265,7 +599,7 @@ export default function CheckoutPage() {
         )
       : guestCheckout && hasValidGuestIdentity && hasValidDeliveryPincode);
   const guestQuoteRequest = useMemo(() => {
-    const items = cartItems.map((item) => ({
+    const items = checkoutItems.map((item) => ({
       slug: item.slug,
       variant: item.variant,
       variant_id: item.variantId || null,
@@ -277,6 +611,7 @@ export default function CheckoutPage() {
       guest_access_token: checkoutToken || undefined,
       guest: { name: guestName, mobile: guestMobile },
       delivery_pincode: newAddress.postal_code.trim(),
+      delivery_service: selectedDeliveryService || undefined,
     };
     return {
       path: "guest/checkout/quote",
@@ -284,16 +619,17 @@ export default function CheckoutPage() {
       retryVersion: quoteRetryVersion,
     };
   }, [
-    cartItems,
+    checkoutItems,
     appliedCouponCode,
     guestName,
     guestMobile,
     checkoutToken,
     newAddress.postal_code,
+    selectedDeliveryService,
     quoteRetryVersion,
   ]);
   const customerQuoteRequest = useMemo(() => {
-    const items = cartItems.map((item) => ({
+    const items = checkoutItems.map((item) => ({
       slug: item.slug,
       variant: item.variant,
       variant_id: item.variantId || null,
@@ -317,6 +653,12 @@ export default function CheckoutPage() {
                 "",
             },
           }),
+      ...(selectedAddressId &&
+      !showAddressForm &&
+      selectedAddress?.postal_code
+        ? { delivery_pincode: selectedAddress.postal_code }
+        : {}),
+      delivery_service: selectedDeliveryService || undefined,
     };
     return {
       path: "customer/checkout/quote",
@@ -324,12 +666,14 @@ export default function CheckoutPage() {
       retryVersion: quoteRetryVersion,
     };
   }, [
-    cartItems,
+    checkoutItems,
     appliedCouponCode,
     newAddress,
     selectedAddressId,
     showAddressForm,
     customer,
+    selectedAddress,
+    selectedDeliveryService,
     quoteRetryVersion,
   ]);
   const quoteRequest = guestCheckout ? guestQuoteRequest : customerQuoteRequest;
@@ -342,7 +686,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (authStatus === "loading") return;
     if (authStatus !== "authenticated" && (!guestReady || !guest)) {
-      router.replace("/login?redirect=%2Fcheckout");
+      router.replace(getCheckoutLoginUrl());
     }
   }, [authStatus, guestReady, guest, router]);
 
@@ -388,28 +732,62 @@ export default function CheckoutPage() {
       .then((response) => {
         if (!active) return;
         const nextQuote = response.data?.quote;
-        if (!isValidQuote(nextQuote, cartItems)) {
-          throw new ApiError("The checkout quote is incomplete. Please retry.");
+        const quoteValidationError = getQuoteValidationError(
+          nextQuote,
+          checkoutItems,
+        );
+        if (quoteValidationError) {
+          throw new ApiError(quoteValidationError, 502);
         }
+        setQuoteExpired(false);
         setQuoteResult({ request: quoteRequest, value: nextQuote });
+        if (
+          selectedDeliveryService &&
+          nextQuote.selectedDeliveryService !== selectedDeliveryService
+        ) {
+          setSelectedDeliveryService(null);
+        }
       })
       .catch((error) => {
         if (active) {
           setQuoteFailure({
             request: quoteRequest,
-            message: error.message || "Unable to calculate checkout.",
+            message: getQuoteFailureMessage(error, guestCheckout),
           });
         }
       });
     return () => {
       active = false;
     };
-  }, [quoteRequest, quoteRequestReady, cartItems]);
+  }, [
+    quoteRequest,
+    quoteRequestReady,
+    checkoutItems,
+    selectedDeliveryService,
+    guestCheckout,
+  ]);
+
+  useEffect(() => {
+    if (!quote?.quoteExpiresAt) return undefined;
+    const expiresIn = new Date(quote.quoteExpiresAt).getTime() - Date.now();
+    const timer = window.setTimeout(
+      () => {
+        setQuoteExpired(true);
+        setQuoteRetryVersion((version) => version + 1);
+      },
+      Math.max(expiresIn, 0) + 1,
+    );
+    return () => window.clearTimeout(timer);
+  }, [quote?.quoteExpiresAt]);
+
+  const quoteIsExpired = !quote?.quoteExpiresAt || quoteExpired;
 
   const canPay = useMemo(
     () =>
       Boolean(
         quote &&
+          quote.selectedDeliveryService &&
+          !quoteIsExpired &&
           Number(quote.total) > 0 &&
           currentStep === 2 &&
           (isGuest ||
@@ -427,6 +805,7 @@ export default function CheckoutPage() {
       ),
     [
       quote,
+      quoteIsExpired,
       quoteError,
       isGuest,
       guestSessionError,
@@ -443,10 +822,16 @@ export default function CheckoutPage() {
     ],
   );
   const quoteAmount = (value) =>
-    quote ? formatPrice(value) : loadingQuote ? "Calculating..." : "—";
-  const hasSavedPrices = cartItems.every((item) => isValidPrice(item.price));
+    quote?.selectedDeliveryService && !quoteIsExpired
+      ? formatPrice(value)
+      : quoteError
+        ? "Awaiting a valid quote"
+        : quote
+          ? "Select a delivery option"
+          : "Awaiting a valid quote";
+  const hasSavedPrices = checkoutItems.every((item) => isValidPrice(item.price));
   const estimatedSubtotal = hasSavedPrices
-    ? cartItems.reduce(
+    ? checkoutItems.reduce(
         (total, item) => total + Number(item.price) * item.quantity,
         0,
       )
@@ -472,6 +857,8 @@ export default function CheckoutPage() {
 
   const canContinueToReview = Boolean(
     quote &&
+      quote.selectedDeliveryService &&
+      !quoteIsExpired &&
       Number(quote.total) > 0 &&
       !loadingQuote &&
       !quoteError &&
@@ -554,10 +941,21 @@ export default function CheckoutPage() {
         body: quoteRequest.body,
       });
       const refreshedQuote = quoteResponse.data?.quote;
-      if (!isValidQuote(refreshedQuote, cartItems)) {
-        throw new ApiError("The refreshed checkout quote is incomplete. Please retry.");
+      const quoteValidationError = getQuoteValidationError(
+        refreshedQuote,
+        checkoutItems,
+      );
+      if (quoteValidationError) {
+        throw new ApiError(quoteValidationError, 502);
       }
+      setQuoteExpired(false);
       setQuoteResult({ request: quoteRequest, value: refreshedQuote });
+      if (
+        selectedDeliveryService &&
+        refreshedQuote.selectedDeliveryService !== selectedDeliveryService
+      ) {
+        setSelectedDeliveryService(null);
+      }
       if (!quotesMatch(quote, refreshedQuote)) {
         toast.info("Your checkout totals were refreshed. Review them before paying.");
         paymentInProgress.current = false;
@@ -568,13 +966,14 @@ export default function CheckoutPage() {
         ? getOrCreateCheckoutToken()
         : null;
       const body = {
-        items: cartItems.map((item) => ({
+        items: checkoutItems.map((item) => ({
           slug: item.slug,
           variant: item.variant,
           variant_id: item.variantId || null,
           quantity: item.quantity,
         })),
         coupon_code: appliedCouponCode || undefined,
+        delivery_service: selectedDeliveryService,
         ...(guestCheckout
           ? {
               guest: { name: guestName, mobile: guestMobile },
@@ -667,7 +1066,7 @@ export default function CheckoutPage() {
                 409,
               );
             }
-            clearCart();
+            if (!isDirectPurchase) clearCart();
             if (guestCheckout) clearCheckoutToken();
             router.push(
               `/order-confirmation/${verification.data.order.id}${
@@ -711,17 +1110,19 @@ export default function CheckoutPage() {
       if (!isGuest && error instanceof ApiError && error.status === 401) {
         paymentInProgress.current = false;
         setProcessing(false);
-        router.replace("/login?redirect=%2Fcheckout");
+        router.replace(getCheckoutLoginUrl());
         return;
       }
-      toast.error(error.message || "Unable to create the order.");
-      setLoadError(error.message || "Unable to create the order.");
+      const message = getCheckoutErrorMessage(error);
+      toast.error(message);
+      setLoadError(message);
       paymentInProgress.current = false;
       setProcessing(false);
     }
   };
 
   if (
+    !checkoutSelectionReady ||
     authStatus === "loading" ||
     (authStatus !== "authenticated" && !guestReady)
   ) {
@@ -732,10 +1133,85 @@ export default function CheckoutPage() {
     );
   }
 
-  if (cartItems.length === 0) {
+  if (checkoutSelectionError) {
     return (
       <main className="min-h-[60dvh] bg-[#FCF8F2] px-5 py-16 text-center">
-        <h1 className="font-heading text-4xl text-[#21130D]">Your cart is empty</h1>
+        <h1 className="font-heading text-4xl text-[#21130D]">
+          Unable to start checkout
+        </h1>
+        <p className="mx-auto mt-4 max-w-lg text-sm text-[#A6423B]" role="alert">
+          {checkoutSelectionError}
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push("/products")}
+          className="mt-6 bg-[#21130D] px-6 py-3 text-xs font-bold text-white"
+        >
+          CONTINUE SHOPPING
+        </button>
+      </main>
+    );
+  }
+
+  if (directProductLoading) {
+    return (
+      <main
+        className="min-h-[60dvh] bg-[#FCF8F2] px-5 py-16 text-center"
+        aria-live="polite"
+      >
+        <h1 className="font-heading text-4xl text-[#21130D]">
+          Loading product details
+        </h1>
+        <p className="mx-auto mt-4 max-w-lg text-sm text-[#6B5A4E]">
+          Verifying the selected product, variant, price, and availability.
+        </p>
+      </main>
+    );
+  }
+
+  if (directProductError) {
+    return (
+      <main className="min-h-[60dvh] bg-[#FCF8F2] px-5 py-16 text-center">
+        <h1 className="font-heading text-4xl text-[#21130D]">
+          Unable to load product
+        </h1>
+        <p className="mx-auto mt-4 max-w-lg text-sm text-[#A6423B]" role="alert">
+          {directProductError}
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setDirectProductState({
+                key: directProductKey,
+                status: "loading",
+                product: null,
+                error: "",
+              });
+              setDirectProductRetryVersion((version) => version + 1)
+            }}
+            className="bg-[#21130D] px-6 py-3 text-xs font-bold text-white"
+          >
+            RETRY
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/products")}
+            className="border border-[#D9C9B8] px-6 py-3 text-xs font-bold"
+          >
+            CONTINUE SHOPPING
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (checkoutItems.length === 0) {
+    return (
+      <main className="min-h-[60dvh] bg-[#FCF8F2] px-5 py-16 text-center">
+        <h1 className="font-heading text-4xl text-[#21130D]">
+          {isDirectPurchase ? "No product selected" : "Your cart is empty"}
+        </h1>
         <button
           type="button"
           onClick={() => router.push("/products")}
@@ -762,10 +1238,16 @@ export default function CheckoutPage() {
       <div className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 lg:px-12 lg:py-12">
         <button
           type="button"
-          onClick={() => router.push("/cart")}
+          onClick={() =>
+            router.push(
+              isDirectPurchase && checkoutSelection?.slug
+                ? `/product/${encodeURIComponent(checkoutSelection.slug)}`
+                : "/cart",
+            )
+          }
           className="mb-6 inline-flex items-center gap-2 text-xs font-semibold"
         >
-          <FiArrowLeft /> Back to cart
+          <FiArrowLeft /> {isDirectPurchase ? "Back to product" : "Back to cart"}
         </button>
         <h1 className="mb-6 font-heading text-3xl sm:text-4xl">Checkout</h1>
         <ol
@@ -1166,8 +1648,15 @@ export default function CheckoutPage() {
                       <h3 className="font-heading text-xl">Items in your order</h3>
                     </div>
                     <div className="divide-y divide-[#E5D8C8] border-y border-[#E5D8C8]">
-                      {cartItems.map((cartItem, index) => {
+                      {checkoutItems.map((cartItem, index) => {
                         const quotedItem = quote?.items[index];
+                        const itemName =
+                          cartItem.name || quotedItem?.name || cartItem.slug;
+                        const itemSku = cartItem.sku || quotedItem?.sku;
+                        const variantName =
+                          cartItem.variantName ||
+                          quotedItem?.variantName ||
+                          cartItem.variant;
                         const unitPrice = quotedItem?.unitPrice ?? cartItem.price;
                         const lineTotal =
                           quotedItem?.lineTotal ??
@@ -1176,19 +1665,19 @@ export default function CheckoutPage() {
                             : null);
                         return (
                           <div
-                            key={`${cartItem.id}-${cartItem.variant || "default"}`}
+                            key={`${cartItem.id}-${cartItem.variantId || "default"}`}
                             className="flex items-start justify-between gap-4 py-4"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold">{cartItem.name}</p>
-                              {(cartItem.variantName || cartItem.variant) && (
+                              <p className="font-semibold">{itemName}</p>
+                              {variantName && (
                                 <p className="mt-1 text-xs text-[#6B5A4E]">
-                                  Variant: {cartItem.variantName || cartItem.variant}
+                                  Variant: {variantName}
                                 </p>
                               )}
-                              {cartItem.sku && (
+                              {itemSku && (
                                 <p className="mt-1 text-[10px] text-[#9A8B7E]">
-                                  SKU: {cartItem.sku}
+                                  SKU: {itemSku}
                                 </p>
                               )}
                               <p className="mt-1 text-xs text-[#6B5A4E]">
@@ -1217,8 +1706,10 @@ export default function CheckoutPage() {
                   </div>
                   <p className="text-sm leading-6 text-[#6B5A4E]">
                     Payment is securely completed through Razorpay after your
-                    order and latest delivery quote are validated. Your cart is
-                    cleared only after our server confirms payment.
+                    order and latest delivery quote are validated.{" "}
+                    {isDirectPurchase
+                      ? "Your existing cart is left untouched."
+                      : "Your cart is cleared only after our server confirms payment."}
                   </p>
                   <p className="mt-3 text-xs font-semibold text-[#8B681B]">
                     Payment method: Razorpay · Currency: INR
@@ -1231,8 +1722,15 @@ export default function CheckoutPage() {
           <aside className="h-fit rounded-card border border-[#E5D8C8] p-5 lg:sticky lg:top-24 sm:p-7">
             <h2 className="font-heading text-2xl">Order summary</h2>
             <div className="mt-5 space-y-3">
-              {cartItems.map((cartItem, index) => {
+              {checkoutItems.map((cartItem, index) => {
                 const quotedItem = quote?.items[index];
+                const itemName =
+                  cartItem.name || quotedItem?.name || cartItem.slug;
+                const itemSku = cartItem.sku || quotedItem?.sku;
+                const variantName =
+                  cartItem.variantName ||
+                  quotedItem?.variantName ||
+                  cartItem.variant;
                 const unitPrice = quotedItem?.unitPrice ?? cartItem.price;
                 const lineTotal =
                   quotedItem?.lineTotal ??
@@ -1241,28 +1739,43 @@ export default function CheckoutPage() {
                     : null);
                 return (
                   <div
-                    key={`${cartItem.id}-${cartItem.variant || "default"}`}
-                    className="flex justify-between gap-4 text-sm"
+                    key={`${cartItem.id}-${cartItem.variantId || "default"}`}
+                    className="flex items-start justify-between gap-3 text-sm"
                   >
-                    <span className="min-w-0 text-[#6B5A4E]">
-                      <span className="block">
-                        {cartItem.name}
-                        {cartItem.variantName ? ` · ${cartItem.variantName}` : ""}
-                        {" "}× {cartItem.quantity}
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      {cartItem.image && (
+                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-control bg-[#F5EBDD]">
+                          <Image
+                            src={cartItem.image}
+                            alt={itemName}
+                            fill
+                            sizes="56px"
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
+                      )}
+                      <span className="min-w-0 text-[#6B5A4E]">
+                        <span className="block">
+                          {itemName}
+                          {variantName ? ` · ${variantName}` : ""}
+                          {" "}× {cartItem.quantity}
+                        </span>
+                        {itemSku && (
+                          <span className="mt-1 block text-[10px]">
+                            SKU: {itemSku}
+                          </span>
+                        )}
+                        <span className="mt-1 block text-xs">
+                          {isValidPrice(unitPrice)
+                            ? `${formatPrice(unitPrice)} each`
+                            : "Product price unavailable"}
+                        </span>
                       </span>
-                      <span className="mt-1 block text-xs">
-                        {isValidPrice(unitPrice)
-                          ? `${formatPrice(unitPrice)} each`
-                          : loadingQuote
-                            ? "Confirming price..."
-                            : "Price unavailable"}
-                      </span>
-                    </span>
+                    </div>
                     <span className="shrink-0 text-right font-semibold">
                       {lineTotal == null
-                        ? loadingQuote
-                          ? "Calculating..."
-                          : "—"
+                        ? "—"
                         : formatPrice(lineTotal)}
                       {!quote && lineTotal != null && (
                         <span className="mt-1 block text-[10px] font-normal text-[#9A8B7E]">
@@ -1279,9 +1792,7 @@ export default function CheckoutPage() {
                   <span>
                     {quote
                       ? formatPrice(quote.subtotal)
-                      : loadingQuote
-                        ? "Calculating..."
-                        : formatPrice(estimatedSubtotal)}
+                      : formatPrice(estimatedSubtotal)}
                   </span>
                 </div>
                 <div className="mt-2 flex justify-between text-sm">
@@ -1290,33 +1801,134 @@ export default function CheckoutPage() {
                     {quote
                       ? `-${formatPrice(quote.discount)}`
                       : appliedCouponCode
-                        ? loadingQuote
-                          ? "Validating..."
-                          : "—"
-                        : "—"}
+                        ? quoteError
+                          ? "Unable to validate"
+                          : "Awaiting quote"
+                        : formatPrice(0)}
                   </span>
                 </div>
                 <div className="mt-2 flex justify-between text-sm">
                   <span>Shipping</span>
                   <span>
-                    {quote
+                    {quote?.selectedDeliveryService && !quoteIsExpired
                       ? Number(quote.shipping) === 0
                         ? "FREE"
                         : formatPrice(quote.shipping)
                       : loadingQuote
-                        ? "Calculating..."
-                        : hasValidDeliveryPincode
-                          ? "Awaiting quote"
-                          : "Enter pincode"}
+                        ? "Updating quote..."
+                        : quoteError
+                          ? "Quote unavailable"
+                        : quote
+                          ? "Choose delivery option"
+                          : hasValidDeliveryPincode
+                            ? "Awaiting quote"
+                            : "Enter pincode"}
                   </span>
                 </div>
+                <div className="mt-2 flex justify-between text-xs text-[#6B5A4E]">
+                  <span>Selected delivery service</span>
+                  <span className="text-right">
+                    {quote?.selectedDeliveryService && !quoteIsExpired
+                      ? `${quote.shippingCarrier} · ${quote.shippingServiceName}`
+                      : selectedDeliveryService
+                        ? quoteError
+                          ? "Not verified"
+                          : "Refreshing quote..."
+                        : "Not selected"}
+                  </span>
+                </div>
+                <fieldset
+                  className="mt-4 space-y-2"
+                  aria-describedby="delivery-service-help"
+                >
+                  <legend className="mb-2 text-sm font-semibold">
+                    Delivery options
+                  </legend>
+                  {DELIVERY_SERVICE_OPTIONS.map((service) => {
+                    const quoteOption = quote?.deliveryOptions?.find(
+                      (option) => option.service === service.service,
+                    );
+                    const available = Boolean(quoteOption?.available);
+                    const unavailableMessage = quoteOption?.reason ||
+                      (quoteError
+                        ? DELIVERY_SERVICE_FAILURE_MESSAGES[service.service]
+                        : !quote
+                          ? hasValidDeliveryPincode
+                            ? "Checking availability..."
+                            : "Enter a delivery pincode to check."
+                          : "This service is unavailable for this delivery.");
+                    const priceOrStatus = available
+                      ? formatPrice(quoteOption.amount)
+                      : loadingQuote
+                        ? "Checking..."
+                        : quoteError
+                          ? "Not verified"
+                        : quote
+                          ? "Unavailable"
+                          : "—";
+                    return (
+                      <label
+                        key={service.service}
+                        className={`flex items-start gap-3 rounded-control border p-3 transition ${
+                          available
+                            ? "cursor-pointer border-[#E5D8C8] hover:border-[#C99524]"
+                            : "cursor-not-allowed border-[#E5D8C8] bg-[#F7F2EC] opacity-75"
+                        } ${
+                          selectedDeliveryService === service.service
+                            ? "border-[#C99524] bg-[#FFF9E8] ring-1 ring-[#C99524]"
+                            : ""
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="delivery-service"
+                          value={service.service}
+                          checked={
+                            selectedDeliveryService === service.service
+                          }
+                          disabled={!available || loadingQuote || !quote}
+                          onChange={() => {
+                            if (!available) return;
+                            setQuoteFailure(null);
+                            setSelectedDeliveryService(service.service);
+                          }}
+                          className="mt-1 accent-[#9A6A13]"
+                          aria-label={`${service.carrier_name}, ${service.service_name}`}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-3 text-sm font-semibold">
+                            <span>{service.carrier_name}</span>
+                            <span className="shrink-0 text-right">
+                              {priceOrStatus}
+                            </span>
+                          </span>
+                          <span className="mt-1 block text-xs text-[#6B5A4E]">
+                            {service.service_name}
+                          </span>
+                          {!available && (
+                            <span className="mt-1 block text-xs leading-4 text-[#8A6256]">
+                              {unavailableMessage}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                  <p
+                    id="delivery-service-help"
+                    className="text-[11px] leading-4 text-[#6B5A4E]"
+                  >
+                    Select one available service to get a fresh checkout total.
+                    The server verifies its price before payment.
+                  </p>
+                </fieldset>
                 <div className="mt-4 flex justify-between border-t border-[#E5D8C8] pt-4 text-lg font-bold">
                   <span>Total</span>
                   <span>{quoteAmount(quote?.total)}</span>
                 </div>
               </div>
             </div>
-            {quote && Number(quote.total) <= 0 && (
+            {quote && isValidPrice(quote.total) && Number(quote.total) <= 0 && (
               <p className="mt-4 text-xs text-[#A65346]" role="alert">
                 The order total must be greater than zero to continue.
               </p>

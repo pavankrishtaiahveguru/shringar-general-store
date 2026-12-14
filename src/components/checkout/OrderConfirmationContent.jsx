@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { FiArrowRight, FiCheckCircle } from "react-icons/fi";
 import { apiRequest } from "@/lib/apiClient";
 import { useGuestSession } from "@/context/GuestSessionContext";
+import OrderTimeline from "@/components/orders/OrderTimeline";
+import DownloadInvoiceButton from "@/components/orders/DownloadInvoiceButton";
 
 function formatPrice(value) {
   const amount = Number(value);
@@ -260,6 +262,26 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
                 </p>
               </section>
             )}
+
+            <OrderTimeline
+              orderId={order.id || orderId}
+              timeline={order.timeline}
+              trackingEvents={order.tracking_events}
+              shipment={order.shipment}
+              currentStatus={order.shipping_status}
+            />
+
+            <div className="mt-6 flex justify-center">
+              <DownloadInvoiceButton
+                orderId={order.id || orderId}
+                orderNumber={order.order_number}
+                paymentStatus={order.payment_status}
+                shippingStatus={order.shipping_status}
+                accountType={isGuestOrder ? "guest" : "customer"}
+                guestToken={guestToken}
+                className="w-full sm:w-auto"
+              />
+            </div>
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link

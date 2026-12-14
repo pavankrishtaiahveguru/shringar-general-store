@@ -10,12 +10,16 @@ import {
 } from "react";
 
 const STORAGE_KEY = "shringar-guest-session";
+const BROADCAST_CHANNEL = "shringar-guest-session-sync";
 const EMPTY_SESSION = { guest: null, checkoutToken: null, orderTokens: {} };
 const SERVER_SNAPSHOT = { session: EMPTY_SESSION, ready: false, error: "" };
 const GuestSessionContext = createContext(null);
 const listeners = new Set();
 let snapshot = SERVER_SNAPSHOT;
 let initialized = false;
+let channel = null;
+let restoreTimeout = null;
+let waitingForPeer = false;
 
 function isAccessToken(value) {
   return typeof value === "string" && /^[a-f\d]{64}$/i.test(value);
@@ -84,11 +88,12 @@ function initializeSession() {
   initialized = true;
   try {
     const savedSession = window.sessionStorage.getItem(STORAGE_KEY);
+    const session = savedSession
+      ? normalizeSession(JSON.parse(savedSession))
+      : EMPTY_SESSION;
     publish({
-      session: savedSession
-        ? normalizeSession(JSON.parse(savedSession))
-        : EMPTY_SESSION,
-      ready: true,
+      session,
+      ready: Boolean(session.guest),
       error: "",
     });
   } catch (storageError) {
@@ -98,10 +103,109 @@ function initializeSession() {
       ready: true,
       error: "Guest session storage is unavailable in this browser.",
     });
+    return;
+  }
+
+  if (typeof window.BroadcastChannel !== "function") {
+    publish({ ...snapshot, ready: true });
+    return;
+  }
+
+  try {
+    channel = new window.BroadcastChannel(BROADCAST_CHANNEL);
+    channel.addEventListener("message", (event) => {
+      const message = event.data;
+      if (!message || typeof message !== "object") return;
+
+      if (message.type === "request-session") {
+        if (snapshot.session.guest) {
+          channel?.postMessage({
+            type: "session",
+            session: { ...snapshot.session, checkoutToken: null },
+          });
+        }
+        return;
+      }
+
+      if (message.type === "clear-session") {
+        try {
+          window.sessionStorage.removeItem(STORAGE_KEY);
+          publish({ session: EMPTY_SESSION, ready: true, error: "" });
+        } catch (storageError) {
+          console.error(
+            "Unable to clear the synchronized guest session.",
+            storageError,
+          );
+          publish({
+            ...snapshot,
+            ready: true,
+            error: "Unable to clear your guest shopping session in this tab.",
+          });
+        }
+        return;
+      }
+
+      if (message.type !== "session") return;
+      if (waitingForPeer) {
+        waitingForPeer = false;
+        if (restoreTimeout !== null) {
+          window.clearTimeout(restoreTimeout);
+          restoreTimeout = null;
+        }
+      }
+      const restoredSession = {
+        ...normalizeSession(message.session),
+        checkoutToken: null,
+      };
+      if (!restoredSession.guest) return;
+      if (restoreTimeout !== null) {
+        window.clearTimeout(restoreTimeout);
+        restoreTimeout = null;
+      }
+      try {
+        window.sessionStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(restoredSession),
+        );
+        publish({ session: restoredSession, ready: true, error: "" });
+      } catch (storageError) {
+        console.error(
+          "Unable to restore the synchronized guest session.",
+          storageError,
+        );
+        publish({
+          ...snapshot,
+          ready: true,
+          error: "Unable to restore your guest shopping session in this tab.",
+        });
+      }
+    });
+
+    if (snapshot.session.guest) {
+      publish({ ...snapshot, ready: true });
+    } else {
+      waitingForPeer = true;
+      channel.postMessage({ type: "request-session" });
+      restoreTimeout = window.setTimeout(() => {
+        restoreTimeout = null;
+        waitingForPeer = false;
+        publish({ ...snapshot, ready: true });
+      }, 250);
+    }
+  } catch (channelError) {
+    console.error(
+      "Unable to synchronize the guest session between tabs.",
+      channelError,
+    );
+    publish({
+      ...snapshot,
+      ready: true,
+      error: "Guest session synchronization is unavailable in this browser.",
+    });
   }
 }
 
-function persistSession(nextSession) {
+function persistSession(nextSession, broadcast = true) {
   try {
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
   } catch (storageError) {
@@ -112,6 +216,12 @@ function persistSession(nextSession) {
     throw storageError;
   }
   publish({ session: nextSession, ready: true, error: "" });
+  if (broadcast) {
+    channel?.postMessage({
+      type: "session",
+      session: { ...nextSession, checkoutToken: null },
+    });
+  }
 }
 
 export function GuestSessionProvider({ children }) {
@@ -152,6 +262,7 @@ export function GuestSessionProvider({ children }) {
       throw storageError;
     }
     publish({ session: EMPTY_SESSION, ready: true, error: "" });
+    channel?.postMessage({ type: "clear-session" });
   }, []);
 
   const getOrCreateCheckoutToken = useCallback(() => {
@@ -192,6 +303,7 @@ export function GuestSessionProvider({ children }) {
     () => ({
       guest: store.session.guest,
       checkoutToken: store.session.checkoutToken,
+      orderAccessEntries: Object.entries(store.session.orderTokens),
       ready: store.ready,
       error: store.error,
       enterGuest,

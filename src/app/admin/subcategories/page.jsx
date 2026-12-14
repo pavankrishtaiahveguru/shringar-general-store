@@ -131,7 +131,6 @@ export default function SubcategoriesPage() {
       description: "",
       image: "",
       active: true,
-      is_sample_data: false,
       display_order: displayOrder,
     });
     setSelectedImage(null);
@@ -173,7 +172,6 @@ export default function SubcategoriesPage() {
     payload.append("slug", form.slug?.trim() || "");
     payload.append("description", form.description || "");
     payload.append("active", String(Boolean(form.active)));
-    payload.append("is_sample_data", String(Boolean(form.is_sample_data)));
     payload.append("display_order", String(Number(form.display_order ?? 0)));
     if (selectedImage) {
       payload.append("image", selectedImage.file);
@@ -306,7 +304,6 @@ export default function SubcategoriesPage() {
               "Parent",
               "Slug",
               "Status",
-              "Record",
               "Order",
               "Actions",
             ]}
@@ -321,7 +318,6 @@ export default function SubcategoriesPage() {
                 <td className="px-4 py-4">
                   <StatusBadge status={item.active ? "Active" : "Inactive"} />
                 </td>
-                <td className="px-4 py-4 text-xs">{item.is_sample_data ? <span className="rounded-full bg-[#F6E8C9] px-2 py-1 text-[#765314]">Sample data</span> : "Business data"}</td>
                 <td className="px-4 py-4 text-sm">{item.display_order}</td>
                 <td className="px-4 py-4">
                   <div className="flex gap-1">
@@ -417,13 +413,6 @@ export default function SubcategoriesPage() {
                 }
               />
             </Field>
-            <Toggle
-              checked={Boolean(form.is_sample_data)}
-              onChange={(is_sample_data) =>
-                setForm({ ...form, is_sample_data })
-              }
-              label="Sample/demo data"
-            />
             <ImageUpload
               label="Subcategory Image (JPG, JPEG, PNG or WebP)"
               selectedImages={selectedImage ? [selectedImage] : []}

@@ -17,6 +17,7 @@ import {
   createLocalImagePreview,
   uploadProductImages,
 } from "@/lib/admin/imageUpload";
+import { getProductBadge } from "@/utils/productBadge";
 
 const emptyProduct = {
   name: "",
@@ -27,6 +28,9 @@ const emptyProduct = {
   description: "",
   price: "",
   original_price: "",
+  weight: "",
+  weight_unit: "g",
+  rapido_local_delivery_price: "",
   stock: 0,
   active: true,
   featured: false,
@@ -39,22 +43,9 @@ const emptyProduct = {
   variants: [],
 };
 
-const PRODUCT_BADGES = ["FEATURED", "POPULAR", "BESTSELLER", "NEW"];
-
-function getProductBadge(product) {
-  const badge = product.badges?.find((value) => PRODUCT_BADGES.includes(value));
-  if (badge) return badge;
-  if (product.featured) return "FEATURED";
-  if (product.popular) return "POPULAR";
-  if (product.bestseller) return "BESTSELLER";
-  if (product.is_new) return "NEW";
-  return "";
-}
-
 function toVariantFormRow(variant, index, productPrice) {
   const hasVariantValue =
     typeof variant.size === "string" && variant.size.trim().length > 0;
-  const legacyVariantName = hasVariantValue ? null : variant.variant_name;
 
   return {
     rowKey: variant.id || `saved-${index}`,
@@ -65,10 +56,8 @@ function toVariantFormRow(variant, index, productPrice) {
     price: String(variant.price ?? productPrice ?? ""),
     stock: String(variant.stock ?? 0),
     active: variant.active !== false,
-    originalStock: Number(variant.stock ?? 0),
     sourcePrice: variant.price ?? null,
     originalBasePrice: Number(productPrice ?? 0),
-    legacyVariantName,
   };
 }
 
@@ -142,18 +131,15 @@ function validateVariantRows(rows, productSku) {
 }
 
 function toVariantPayload(row, displayOrder) {
-  const keepLegacyLabel =
-    row.legacyVariantName &&
-    row.name === "Variant" &&
-    row.value === row.legacyVariantName;
   const inheritsProductPrice =
     row.id &&
     row.sourcePrice == null &&
     Number(row.price) === Number(row.originalBasePrice);
 
   return {
-    variant_name: keepLegacyLabel ? row.legacyVariantName : row.name.trim(),
-    size: keepLegacyLabel ? null : row.value.trim(),
+    id: row.id,
+    variant_name: row.name.trim(),
+    size: row.value.trim(),
     sku: row.sku.trim() || null,
     price: inheritsProductPrice ? null : Number(row.price),
     stock: Number(row.stock),
@@ -163,10 +149,36 @@ function toVariantPayload(row, displayOrder) {
 }
 
 function getErrorMessage(error, fallback) {
-  if (error instanceof ApiError && error.status >= 400 && error.status < 600 && error.status !== 500) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 600) {
     return error.message;
   }
   return fallback;
+}
+
+function getVariantErrorsFromApi(error, rows) {
+  if (!(error instanceof ApiError) || !Array.isArray(error.errors)) return {};
+
+  const fieldMap = {
+    variant_name: "name",
+    size: "value",
+    sku: "sku",
+    price: "price",
+    stock: "stock",
+  };
+  const errors = {};
+  for (const item of error.errors) {
+    const match = /^variants\.(\d+)\.(variant_name|size|sku|price|stock)$/.exec(
+      item.field || "",
+    );
+    if (!match) continue;
+    const row = rows[Number(match[1])];
+    if (!row) continue;
+    errors[row.rowKey] = {
+      ...errors[row.rowKey],
+      [fieldMap[match[2]]]: item.message,
+    };
+  }
+  return errors;
 }
 
 export default function ProductsPage() {
@@ -184,8 +196,9 @@ export default function ProductsPage() {
   const [deleteId, setDeleteId] = useState(null);
   const [deleteBlocker, setDeleteBlocker] = useState("");
   const [form, setForm] = useState(emptyProduct);
-  const [initialVariantIds, setInitialVariantIds] = useState([]);
   const [variantErrors, setVariantErrors] = useState({});
+  const [weightError, setWeightError] = useState("");
+  const [rapidoPriceError, setRapidoPriceError] = useState("");
   const variantKeyRef = useRef(0);
   const [skuAvailability, setSkuAvailability] = useState({
     status: "idle",
@@ -326,8 +339,9 @@ export default function ProductsPage() {
   const openAdd = () => {
     replaceSelectedImages([]);
     setUploadStatus("");
-    setInitialVariantIds([]);
     setVariantErrors({});
+    setWeightError("");
+    setRapidoPriceError("");
     setForm({
       ...emptyProduct,
       category_id: categories[0]?.id || "",
@@ -340,14 +354,15 @@ export default function ProductsPage() {
     replaceSelectedImages([]);
     setUploadStatus("");
     const formItem = { ...item };
-    delete formItem.is_sample_data;
+    const productBadge = getProductBadge(item);
     const variants = (item.variants || [])
       .filter((variant) => variant.active !== false)
       .map((variant, index) =>
         toVariantFormRow(variant, index, item.price),
       );
-    setInitialVariantIds(variants.map((variant) => variant.id).filter(Boolean));
     setVariantErrors({});
+    setWeightError("");
+    setRapidoPriceError("");
     setForm({
       ...emptyProduct,
       ...formItem,
@@ -355,12 +370,15 @@ export default function ProductsPage() {
       subcategory_id: item.subcategory_id || "",
       price: item.price,
       original_price: item.original_price ?? "",
-      stock: item.stock || 0,
+      weight: item.weight ?? "",
+      weight_unit: item.weight_unit || "g",
+      rapido_local_delivery_price: item.rapido_local_delivery_price ?? "",
+      stock: item.product_stock ?? item.stock ?? 0,
       active: item.active,
       images: item.images || [],
       variants,
-      badges: getProductBadge(item) ? [getProductBadge(item)] : [],
-      sale: Boolean(item.sale || item.badges?.includes("SALE")),
+      badges: productBadge ? [productBadge] : [],
+      sale: Boolean(item.sale),
     });
     setModal("edit");
   };
@@ -387,7 +405,6 @@ export default function ProductsPage() {
           price: "",
           stock: "0",
           active: true,
-          originalStock: null,
           sourcePrice: null,
           originalBasePrice: Number(current.price || 0),
         },
@@ -444,81 +461,38 @@ export default function ProductsPage() {
     }));
   };
 
-  const syncProductVariants = async (productId, rows) => {
-    const trackedIds = new Set(initialVariantIds);
-    const savedRows = rows.map((row) => ({ ...row }));
-
-    for (let index = 0; index < savedRows.length; index += 1) {
-      const row = savedRows[index];
-      const variant = toVariantPayload(row, index);
-
-      if (row.id) {
-        const { stock, ...variantFields } = variant;
-        await apiRequest(
-          `admin/products/${productId}/variants/${row.id}`,
-          { method: "PUT", body: variantFields },
-        );
-        if (Number(row.originalStock) !== stock) {
-          await apiRequest("admin/inventory/adjust", {
-            method: "PATCH",
-            body: {
-              product_id: productId,
-              variant_id: row.id,
-              type: "set",
-              quantity: stock,
-              reason: "Updated from the product form.",
-            },
-          });
-        }
-        savedRows[index] = { ...row, originalStock: stock };
-      } else {
-        const response = await apiRequest(
-          `admin/products/${productId}/variants`,
-          { method: "POST", body: variant },
-        );
-        const variantId = response.data?.variant?.id;
-        if (!variantId) {
-          throw new Error("The new product variant response did not include an ID.");
-        }
-        savedRows[index] = {
-          ...row,
-          id: variantId,
-          originalStock: variant.stock,
-        };
-        trackedIds.add(variantId);
-        setInitialVariantIds([...trackedIds]);
-      }
-
-      const savedRow = savedRows[index];
-      setForm((current) => ({
-        ...current,
-        variants: current.variants.map((currentRow) =>
-          currentRow.rowKey === savedRow.rowKey
-            ? {
-                ...currentRow,
-                id: savedRow.id,
-                originalStock: savedRow.originalStock,
-              }
-            : currentRow,
-        ),
-      }));
-    }
-
-    const retainedIds = new Set(
-      savedRows.map((row) => row.id).filter(Boolean),
-    );
-    for (const variantId of trackedIds) {
-      if (retainedIds.has(variantId)) continue;
-      await apiRequest(
-        `admin/products/${productId}/variants/${variantId}`,
-        { method: "PUT", body: { active: false } },
-      );
-    }
-  };
-
   const submit = async (event) => {
     event.preventDefault();
     if (savingRef.current || isSaving || isRemovingImage) return;
+    const weight = Number(form.weight);
+    if (!Number.isFinite(weight) || weight <= 0) {
+      setWeightError("Enter a product weight greater than zero.");
+      toast.error("Enter a product weight greater than zero.");
+      return;
+    }
+    if (!["g", "kg"].includes(form.weight_unit)) {
+      setWeightError("Select a valid product weight unit.");
+      toast.error("Select a valid product weight unit.");
+      return;
+    }
+    setWeightError("");
+    const rapidoPriceText = String(
+      form.rapido_local_delivery_price ?? "",
+    ).trim();
+    const rapidoLocalDeliveryPrice =
+      rapidoPriceText === "" ? null : Number(rapidoPriceText);
+    if (
+      rapidoPriceText !== "" &&
+      (!/^\d+(?:\.\d{1,2})?$/.test(rapidoPriceText) ||
+        !Number.isFinite(rapidoLocalDeliveryPrice) ||
+        rapidoLocalDeliveryPrice < 0 ||
+        rapidoLocalDeliveryPrice > 9999999999.99)
+    ) {
+      setRapidoPriceError("Enter a non-negative amount with up to two decimals.");
+      toast.error("Enter a valid Rapido local delivery price.");
+      return;
+    }
+    setRapidoPriceError("");
     if (!/^[A-Z0-9]{5}$/.test(normalizedSku)) {
       toast.error("SKU must contain exactly 5 letters or numbers.");
       return;
@@ -552,15 +526,12 @@ export default function ProductsPage() {
     }
     setVariantErrors({});
     const variants = form.variants.map(toVariantPayload);
-    const selectedBadge = form.badges?.[0] || "";
+    const selectedBadge = getProductBadge({ badges: form.badges });
     const isSale =
       Boolean(form.sale) ||
       (form.original_price !== "" &&
         Number(form.original_price) > Number(form.price));
-    const badges = [
-      ...(selectedBadge ? [selectedBadge] : []),
-      ...(isSale ? ["SALE"] : []),
-    ];
+    const badges = selectedBadge ? [selectedBadge] : [];
 
     const payload = {
       name: form.name.trim(),
@@ -571,6 +542,9 @@ export default function ProductsPage() {
       description: form.description || null,
       price: Number(form.price),
       original_price: form.original_price === "" ? null : Number(form.original_price),
+      weight,
+      weight_unit: form.weight_unit,
+      rapido_local_delivery_price: rapidoLocalDeliveryPrice,
       stock: Number(form.stock || 0),
       active: Boolean(form.active),
       featured: selectedBadge === "FEATURED",
@@ -579,7 +553,7 @@ export default function ProductsPage() {
       is_new: selectedBadge === "NEW",
       sale: isSale,
       badges,
-      ...(modal === "add" ? { variants } : {}),
+      variants,
     };
 
     savingRef.current = true;
@@ -591,28 +565,6 @@ export default function ProductsPage() {
         { method: modal === "edit" ? "PUT" : "POST", body: payload },
       );
       let product = response.data.product;
-      if (modal === "edit") {
-        try {
-          await syncProductVariants(product.id, variants);
-          const refreshedProduct = await apiRequest(
-            `admin/products/${product.id}`,
-          );
-          product = refreshedProduct.data.product;
-          setInitialVariantIds(
-            (product.variants || [])
-              .filter((variant) => variant.active !== false)
-              .map((variant) => variant.id),
-          );
-        } catch (error) {
-          toast.error(
-            `Product fields were saved, but its variants could not be fully saved. ${getErrorMessage(
-              error,
-              "Review the variant rows and try again.",
-            )}`,
-          );
-          return;
-        }
-      }
       if (selectedImages.length) {
         try {
           setUploadStatus("Uploading product images...");
@@ -637,11 +589,6 @@ export default function ProductsPage() {
                 toVariantFormRow(variant, index, product.price),
               ),
           }));
-          setInitialVariantIds(
-            (product.variants || [])
-              .filter((variant) => variant.active !== false)
-              .map((variant) => variant.id),
-          );
           setModal("edit");
           toast.error(
             `Product saved, but its images could not be uploaded. ${getErrorMessage(
@@ -661,6 +608,16 @@ export default function ProductsPage() {
       toast.success(modal === "edit" ? "Product updated successfully." : "Product created successfully.");
       setModal(null);
     } catch (error) {
+      const serverVariantErrors = getVariantErrorsFromApi(error, form.variants);
+      if (Object.keys(serverVariantErrors).length) {
+        setVariantErrors(serverVariantErrors);
+      }
+      if (error instanceof ApiError && Array.isArray(error.errors)) {
+        const weightIssue = error.errors.find((issue) =>
+          ["weight", "weight_unit"].includes(issue.field),
+        );
+        if (weightIssue) setWeightError(weightIssue.message);
+      }
       toast.error(getErrorMessage(error, "Unable to save the product."));
     } finally {
       savingRef.current = false;
@@ -798,7 +755,7 @@ export default function ProductsPage() {
           <p className="px-4 py-12 text-center text-sm text-[#6B5A4E]">Loading products...</p>
         ) : (
           <AdminTable
-            columns={["Image", "Product", "SKU", "Category", "Price", "Stock", "Status", "Record", "Badge", "Actions"]}
+            columns={["Image", "Product", "SKU", "Category", "Price", "Stock", "Status", "Badge", "Actions"]}
             emptyTitle="No products found"
             emptyDescription="Try changing the filters or add a product."
             rows={filtered.map((item) => (
@@ -816,8 +773,7 @@ export default function ProductsPage() {
                 <td className="px-4 py-3 text-sm font-bold">₹{Number(item.price).toLocaleString("en-IN")}</td>
                 <td className="px-4 py-3 text-sm">{item.stock || 0}</td>
                 <td className="px-4 py-3"><StatusBadge status={item.active ? "Available" : "Unavailable"} /></td>
-                <td className="px-4 py-3 text-xs">{item.is_sample_data ? <span className="rounded-full bg-[#F6E8C9] px-2 py-1 text-[#765314]">Sample data</span> : "Business data"}</td>
-                <td className="px-4 py-3 text-xs">{item.badges?.join(", ") || "-"}</td>
+                <td className="px-4 py-3 text-xs">{getProductBadge(item) || "-"}</td>
                 <td className="px-4 py-3">
                   <div className="flex gap-1">
                     <button type="button" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8] hover:text-[#C99524]"><FiEdit2 /></button>
@@ -883,7 +839,7 @@ export default function ProductsPage() {
               </Select>
             </Field>
             <Field label="Product Badge">
-              <Select value={form.badges?.[0] || ""} onChange={(event) => setForm({ ...form, badges: event.target.value ? [event.target.value] : [] })}>
+              <Select value={getProductBadge({ badges: form.badges }) || ""} onChange={(event) => setForm((current) => ({ ...current, badges: event.target.value ? [event.target.value] : [] }))}>
                 <option value="">No Badge</option>
                 <option value="FEATURED">Featured</option>
                 <option value="POPULAR">Popular</option>
@@ -893,8 +849,108 @@ export default function ProductsPage() {
             </Field>
             <Field label="Price" required><Input required type="number" min="0.01" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></Field>
             <Field label="Original Price"><Input type="number" min="0.01" step="0.01" value={form.original_price || ""} onChange={(event) => setForm({ ...form, original_price: event.target.value })} /></Field>
-            <Field label="Stock"><Input type="number" min="0" step="1" value={form.stock || 0} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></Field>
-            <Field label="Availability"><Select value={form.active ? "available" : "unavailable"} onChange={(event) => setForm({ ...form, active: event.target.value === "available" })}><option value="available">Available</option><option value="unavailable">Unavailable</option></Select></Field>
+            <Field label="Rapido Local Delivery Price (₹)">
+              <Input
+                type="number"
+                min="0"
+                max="9999999999.99"
+                step="0.01"
+                value={form.rapido_local_delivery_price ?? ""}
+                aria-invalid={Boolean(rapidoPriceError)}
+                aria-describedby={
+                  rapidoPriceError ? "product-rapido-price-error" : "product-rapido-price-help"
+                }
+                onChange={(event) => {
+                  setForm((current) => ({
+                    ...current,
+                    rapido_local_delivery_price: event.target.value,
+                  }));
+                  setRapidoPriceError("");
+                }}
+              />
+              <span
+                id="product-rapido-price-help"
+                className="mt-1 block text-xs text-[#9A8B7E]"
+              >
+                Per unit; blank disables Rapido for this product. Enter 0 for intentionally free local delivery.
+              </span>
+              {rapidoPriceError && (
+                <p
+                  id="product-rapido-price-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-700"
+                >
+                  {rapidoPriceError}
+                </p>
+              )}
+            </Field>
+            <div>
+              <label htmlFor="product-weight" className="mb-2 block text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]">
+                Product Weight *
+              </label>
+              <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
+                <Input
+                  id="product-weight"
+                  required
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.weight}
+                  aria-invalid={Boolean(weightError)}
+                  aria-describedby={weightError ? "product-weight-error" : undefined}
+                  onInvalid={() =>
+                    setWeightError("Enter a product weight greater than zero.")
+                  }
+                  onChange={(event) => {
+                    setForm((current) => ({ ...current, weight: event.target.value }));
+                    setWeightError("");
+                  }}
+                />
+                <Select
+                  id="product-weight-unit"
+                  aria-label="Weight unit"
+                  required
+                  value={form.weight_unit}
+                  aria-invalid={Boolean(weightError)}
+                  aria-describedby={weightError ? "product-weight-error" : undefined}
+                  onChange={(event) => {
+                    setForm((current) => ({
+                      ...current,
+                      weight_unit: event.target.value,
+                    }));
+                    setWeightError("");
+                  }}
+                >
+                  <option value="g">Grams (g)</option>
+                  <option value="kg">Kilograms (kg)</option>
+                </Select>
+              </div>
+              {weightError && (
+                <p
+                  id="product-weight-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-700"
+                >
+                  {weightError}
+                </p>
+              )}
+            </div>
+            <Field label="Stock">
+              <Input
+                type="number"
+                min="0"
+                step="1"
+                value={form.stock || 0}
+                disabled={form.variants.length > 0}
+                onChange={(event) => setForm({ ...form, stock: event.target.value })}
+              />
+              {form.variants.length > 0 && (
+                <span className="mt-1 block text-xs text-[#9A8B7E]">
+                  Variant rows track stock separately.
+                </span>
+              )}
+            </Field>
+            <Field label="Availability"><Select value={form.active ? "available" : "unavailable"} onChange={(event) => setForm((current) => ({ ...current, active: event.target.value === "available" }))}><option value="available">Available</option><option value="unavailable">Unavailable</option></Select></Field>
             <Field label="Description" className="md:col-span-2"><Textarea value={form.description || ""} onChange={(event) => setForm({ ...form, description: event.target.value })} /></Field>
             <ImageUpload
               label="Product Images (up to 5; JPG, PNG or WebP, max 5 MB each)"

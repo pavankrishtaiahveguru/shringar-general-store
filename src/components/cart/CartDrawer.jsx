@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,13 +12,44 @@ import CartSummary from "./CartSummary";
 
 export default function CartDrawer() {
   const router = useRouter();
+  const [checkoutPending, setCheckoutPending] = useState(false);
   const {
     cartItems,
     cartCount,
     subtotal,
     isCartDrawerOpen: open,
+    isCartRevalidating,
+    canProceedToCheckout,
+    refreshCartAvailability,
     closeCartDrawer,
   } = useCart();
+
+  const handleCheckout = async () => {
+    setCheckoutPending(true);
+    try {
+      const result = await refreshCartAvailability();
+      if (!result.valid) {
+        toast.error("Please review your cart before checkout.", {
+          description: result.issues[0]?.message,
+        });
+        return;
+      }
+      closeCartDrawer();
+      router.push("/checkout");
+    } catch (error) {
+      toast.error(error.message || "Unable to verify your cart.");
+    } finally {
+      setCheckoutPending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = window.setTimeout(() => {
+      void refreshCartAvailability();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, refreshCartAvailability]);
 
   useEffect(() => {
     if (!open) return;
@@ -182,11 +213,16 @@ export default function CartDrawer() {
           <div className="shrink-0">
             <CartSummary
               subtotal={subtotal}
-              onCheckout={() => {
-                closeCartDrawer();
-                router.push("/checkout");
-              }}
+              onCheckout={() => void handleCheckout()}
               onViewCart={closeCartDrawer}
+              checkoutDisabled={
+                checkoutPending ||
+                isCartRevalidating ||
+                !canProceedToCheckout
+              }
+              checkoutLabel={
+                checkoutPending ? "CHECKING STOCK..." : "CHECKOUT"
+              }
             />
           </div>
         )}

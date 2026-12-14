@@ -33,11 +33,12 @@ export default function MobileBottomNav() {
   const pathname = usePathname() || "";
   const router = useRouter();
   const { status } = useCustomerAuth();
-  const { guest } = useGuestSession();
-  const isGuestMode = status !== "authenticated" && Boolean(guest);
+  const { guest, ready: guestReady } = useGuestSession();
+  const isGuestMode =
+    status !== "authenticated" && guestReady && Boolean(guest);
   const isHomeActive = pathname === "/";
-  const isShopActive = ["/products", "/category", "/product"].some((route) =>
-    isRouteOrChild(pathname, route),
+  const isShopActive = ["/shop", "/products", "/category", "/product"].some(
+    (route) => isRouteOrChild(pathname, route),
   );
   const isAccountActive = ["/account", "/login", "/signup"].some((route) =>
     isRouteOrChild(pathname, route),
@@ -45,9 +46,11 @@ export default function MobileBottomNav() {
   const isWishlistActive = isRouteOrChild(pathname, "/wishlist");
 
   const navigateToAccount = () => {
-    if (status === "loading") return;
+    if (status === "loading" || !guestReady) return;
     router.push(
-      status === "authenticated" ? "/account" : "/login?redirect=%2Faccount",
+      status === "authenticated" || guest
+        ? "/account"
+        : "/login?redirect=%2Faccount",
     );
   };
 
@@ -75,7 +78,7 @@ export default function MobileBottomNav() {
         </Link>
 
         <Link
-          href="/#products"
+          href="/shop"
           aria-label="Shop"
           aria-current={isShopActive ? "page" : undefined}
           className={`${navItemClassName} ${
@@ -94,7 +97,7 @@ export default function MobileBottomNav() {
         <button
           type="button"
           onClick={navigateToAccount}
-          disabled={status === "loading"}
+          disabled={status === "loading" || !guestReady}
           aria-label={isGuestMode ? "Guest account options" : "Account"}
           aria-current={isAccountActive ? "page" : undefined}
           className={`${navItemClassName} ${

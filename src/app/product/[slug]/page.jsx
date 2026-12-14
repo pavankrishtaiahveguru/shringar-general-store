@@ -1,13 +1,17 @@
 import { notFound } from "next/navigation";
 import ProductDetails from "@/components/product/ProductDetails";
 import { apiRequest } from "@/lib/apiClient";
+import { getProductBadge } from "@/utils/productBadge";
 
 export default async function ProductPage({ params }) {
   const { slug } = await params;
 
   let product;
   try {
-    const response = await apiRequest(`products/slug/${encodeURIComponent(slug)}`);
+    const response = await apiRequest(
+      `products/slug/${encodeURIComponent(slug)}`,
+      { cache: "no-store" },
+    );
     const backendProduct = response.data.product;
     const category =
       typeof backendProduct.category === "string"
@@ -25,12 +29,15 @@ export default async function ProductPage({ params }) {
       ...backendProduct,
       category,
       originalPrice: backendProduct.original_price,
+      badge: getProductBadge(backendProduct),
       image: images[0] || null,
       images,
-      variants: (backendProduct.variants || []).map((variant) => ({
-        ...variant,
-        stock: Number(variant.stock || 0),
-      })),
+      variants: (backendProduct.variants || [])
+        .filter((variant) => variant.active !== false)
+        .map((variant) => ({
+          ...variant,
+          stock: Number(variant.stock || 0),
+        })),
     };
   } catch {
     product = null;

@@ -1,4 +1,9 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  (process.env.NODE_ENV === "production"
+    ? "https://sgs-backend-ebon.vercel.app/api"
+    : "http://localhost:5050/api")
+).replace(/\/+$/, "");
 const API_ORIGIN = (() => {
   try {
     return new URL(API_BASE_URL).origin;
@@ -9,6 +14,7 @@ const API_ORIGIN = (() => {
 const MEDIA_FIELDS = new Set([
   "image",
   "image_url",
+  "product_image",
   "desktop_image",
   "mobile_image",
   "thumbnail",
@@ -19,10 +25,11 @@ if (!API_BASE_URL) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status = 0) {
+  constructor(message, status = 0, errors = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.errors = errors;
   }
 }
 
@@ -72,14 +79,23 @@ function normalizeFormData(formData) {
   return normalizedFormData;
 }
 
-export async function apiRequest(path, options = {}) {
-  const { body, headers, ...requestOptions } = options;
+function normalizeApiPath(path) {
   let normalizedPath = path.replace(/^\/+/, "");
   if (/\/api$/i.test(API_BASE_URL) && normalizedPath.toLowerCase().startsWith("api/")) {
     while (normalizedPath.toLowerCase().startsWith("api/")) {
       normalizedPath = normalizedPath.slice(4);
     }
   }
+  return normalizedPath;
+}
+
+function buildApiUrl(path) {
+  return `${API_BASE_URL}/${normalizeApiPath(path)}`;
+}
+
+export async function apiRequest(path, options = {}) {
+  const { body, headers, ...requestOptions } = options;
+  const normalizedPath = normalizeApiPath(path);
   const isFormData =
     body !== undefined &&
     typeof FormData !== "undefined" &&
@@ -94,7 +110,7 @@ export async function apiRequest(path, options = {}) {
 
   try {
     response = await fetch(
-      `${API_BASE_URL}/${normalizedPath}`,
+      buildApiUrl(path),
       {
         ...requestOptions,
         credentials: "include",
@@ -132,6 +148,7 @@ export async function apiRequest(path, options = {}) {
     throw new ApiError(
       result?.message || "The request could not be completed.",
       response.status,
+      result?.errors || [],
     );
   }
 
@@ -163,4 +180,140 @@ export async function apiRequest(path, options = {}) {
   }
 
   return result;
+}
+
+export async function downloadDtdcCustomerLabel({ orderId, orderNumber }) {
+  return downloadDtdcPdf({
+    path: `customer/orders/${encodeURIComponent(orderId)}/dtdc/label`,
+    orderNumber,
+  });
+}
+
+export async function downloadDtdcLabel({ orderId, orderNumber }) {
+  return downloadDtdcPdf({
+    path: `admin/orders/${encodeURIComponent(orderId)}/dtdc/label/download`,
+    orderNumber,
+  });
+}
+
+async function downloadDtdcPdf({ path, orderNumber }) {
+  if (!path) throw new ApiError("The DTDC label path is unavailable.");
+  let response;
+  try {
+    response = await fetch(
+      buildApiUrl(path),
+      {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/pdf" },
+      },
+    );
+  } catch {
+    throw new ApiError("The API could not be reached.");
+  }
+  if (!response.ok) {
+    let result = null;
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
+    throw new ApiError(
+      result?.message || "The DTDC label could not be downloaded.",
+      response.status,
+      result?.errors || [],
+    );
+  }
+  const contentType = response.headers.get("content-type")?.split(";")[0].trim();
+  if (contentType !== "application/pdf") {
+    throw new ApiError("The server returned an invalid DTDC label.", response.status);
+  }
+  const blob = await response.blob();
+  if (!blob.size) throw new ApiError("The DTDC label is empty.", response.status);
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = `DTDC-${orderNumber || "shipment"}-label.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+  return true;
+}
+
+export async function downloadOrderInvoice({
+  orderId,
+  orderNumber,
+  accountType,
+  guestToken,
+}) {
+  if (!orderId) throw new ApiError("The order ID is unavailable.");
+  const encodedOrderId = encodeURIComponent(orderId);
+  const invoicePaths = {
+    admin: `admin/orders/${encodedOrderId}/invoice`,
+    customer: `customer/orders/${encodedOrderId}/invoice`,
+    guest: `guest/orders/${encodedOrderId}/invoice`,
+  };
+  const path = invoicePaths[accountType];
+  if (!path) throw new ApiError("Invoice access is unavailable for this account.");
+  if (accountType === "guest" && !guestToken) {
+    throw new ApiError("Verified guest order access is required.", 401);
+  }
+
+  let response;
+  try {
+    response = await fetch(buildApiUrl(path), {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        Accept: "application/pdf",
+        ...(accountType === "guest"
+          ? { "x-guest-order-token": guestToken }
+          : {}),
+      },
+    });
+  } catch {
+    throw new ApiError("The API could not be reached.");
+  }
+
+  if (!response.ok) {
+    let result = null;
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
+    throw new ApiError(
+      result?.message || "The invoice could not be downloaded.",
+      response.status,
+      result?.errors || [],
+    );
+  }
+
+  const contentType = response.headers.get("content-type")?.split(";")[0].trim();
+  if (contentType !== "application/pdf") {
+    throw new ApiError("The server returned an invalid invoice file.", response.status);
+  }
+  const blob = await response.blob();
+  if (!blob.size) throw new ApiError("The invoice file is empty.", response.status);
+
+  const dispositionFilename = response.headers
+    .get("content-disposition")
+    ?.match(/filename="?([^";]+)"?/i)?.[1];
+  const suggestedFilename =
+    dispositionFilename || `INV-${orderNumber || "order"}.pdf`;
+  const filename = suggestedFilename
+    .replace(/[^a-z0-9._-]/gi, "-")
+    .slice(0, 124);
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename.toLowerCase().endsWith(".pdf")
+    ? filename
+    : `${filename}.pdf`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  return filename;
 }

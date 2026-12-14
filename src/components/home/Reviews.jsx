@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { apiRequest, ApiError } from "@/lib/apiClient";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useGuestSession } from "@/context/GuestSessionContext";
+import { fetchGuestOrders } from "@/lib/guestOrders";
 import AdminModal from "@/components/admin/common/AdminModal";
 import { Field, Input, Select, Textarea } from "@/components/admin/common/AdminFormControls";
 
@@ -56,21 +58,42 @@ function formatDate(value) {
   });
 }
 
+function getReviewableProducts(order) {
+  if (
+    !["PAID", "PARTIALLY_REFUNDED"].includes(order?.payment_status) ||
+    ["CANCELLED", "RETURNED"].includes(order?.shipping_status)
+  ) {
+    return [];
+  }
+  const seen = new Set();
+  return (order.items || []).filter((item) => {
+    if (!item.product_id || seen.has(item.product_id)) return false;
+    seen.add(item.product_id);
+    return true;
+  });
+}
+
 export default function Reviews() {
   const shouldReduceMotion = useReducedMotionPreference();
   const router = useRouter();
   const { status: authStatus, customer } = useCustomerAuth();
+  const {
+    guest,
+    ready: guestReady,
+    orderAccessEntries,
+  } = useGuestSession();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [reviews, setReviews] = useState([]);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
   const [reviewsError, setReviewsError] = useState("");
-  const [products, setProducts] = useState([]);
+  const [eligibleOrders, setEligibleOrders] = useState([]);
   const [modal, setModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState({
+    order_id: "",
     product_id: "",
     rating: 0,
     title: "",
@@ -124,24 +147,52 @@ export default function Reviews() {
   }, [loadReviews]);
 
   const openReviewForm = async () => {
-    if (authStatus === "loading") return;
-    if (authStatus !== "authenticated") {
-      router.push("/login");
+    if (authStatus === "loading" || !guestReady) return;
+    if (authStatus !== "authenticated" && !guest) {
+      router.push("/login?redirect=%2F%23reviews");
       return;
     }
     setIsLoadingProducts(true);
     try {
-      const response = await apiRequest("products");
-      const availableProducts = response.data.products || [];
-      if (!availableProducts.length) {
-        toast.error("There are no products available to review yet.");
+      let orders;
+      if (authStatus === "authenticated") {
+        const response = await apiRequest("customer/orders");
+        orders = (response.data?.orders || []).map((order) => ({
+          ...order,
+          accessToken: null,
+        }));
+      } else {
+        const accessResults = await fetchGuestOrders(orderAccessEntries);
+        const failedRequests = accessResults.filter((entry) => entry.error);
+        if (failedRequests.length) {
+          toast.error(
+            `${failedRequests.length} saved guest order${failedRequests.length === 1 ? "" : "s"} could not be verified.`,
+          );
+        }
+        orders = accessResults
+          .filter((entry) => entry.order)
+          .map(({ order, token }) => ({ ...order, accessToken: token }));
+      }
+
+      const reviewableOrders = orders.filter(
+        (order) => getReviewableProducts(order).length > 0,
+      );
+      if (!reviewableOrders.length) {
+        toast.error(
+          "No paid orders with reviewable products were found in this session.",
+        );
         return;
       }
-      setProducts(availableProducts);
-      setForm((current) => ({
-        ...current,
-        product_id: current.product_id || availableProducts[0].id,
-      }));
+      const firstOrder = reviewableOrders[0];
+      const firstProduct = getReviewableProducts(firstOrder)[0];
+      setEligibleOrders(reviewableOrders);
+      setForm({
+        order_id: firstOrder.id,
+        product_id: firstProduct.product_id,
+        rating: 0,
+        title: "",
+        comment: "",
+      });
       setFormError("");
       setModal(true);
     } catch (error) {
@@ -156,12 +207,25 @@ export default function Reviews() {
   const submitReview = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
-    if (!customer?.name?.trim()) {
+    const reviewerName =
+      authStatus === "authenticated" ? customer?.name : guest?.name;
+    if (!reviewerName?.trim()) {
       setFormError("Add your name to your customer account before reviewing.");
       return;
     }
-    if (!form.product_id) {
-      setFormError("Select a product to review.");
+    const selectedOrder = eligibleOrders.find(
+      (order) => order.id === form.order_id,
+    );
+    if (!selectedOrder) {
+      setFormError("Select a purchased order to review.");
+      return;
+    }
+    if (
+      !getReviewableProducts(selectedOrder).some(
+        (item) => item.product_id === form.product_id,
+      )
+    ) {
+      setFormError("Select a product from the purchased order.");
       return;
     }
     if (!form.rating) {
@@ -179,10 +243,31 @@ export default function Reviews() {
     setFormError("");
     setIsSubmitting(true);
     try {
-      await apiRequest("reviews", { method: "POST", body: form });
+      const reviewBody = {
+        order_id: form.order_id,
+        product_id: form.product_id,
+        rating: form.rating,
+        title: form.title,
+        comment: form.comment,
+      };
+      if (authStatus === "authenticated") {
+        await apiRequest("reviews", { method: "POST", body: reviewBody });
+      } else {
+        await apiRequest("reviews/guest", {
+          method: "POST",
+          headers: { "x-guest-order-token": selectedOrder.accessToken },
+          body: reviewBody,
+        });
+      }
       toast.success("Thank you! Your review is awaiting approval.");
       setModal(false);
-      setForm({ product_id: "", rating: 0, title: "", comment: "" });
+      setForm({
+        order_id: "",
+        product_id: "",
+        rating: 0,
+        title: "",
+        comment: "",
+      });
       setFormError("");
     } catch (error) {
       toast.error(
@@ -205,6 +290,12 @@ export default function Reviews() {
   const ratingDistribution = summary.rating_distribution || {};
   const averageRating = Number(summary.average_rating) || 0;
   const refreshReviewList = () => loadReviews();
+  const selectedOrder = eligibleOrders.find(
+    (order) => order.id === form.order_id,
+  );
+  const selectedProducts = selectedOrder
+    ? getReviewableProducts(selectedOrder)
+    : [];
 
   return (
     <section
@@ -256,7 +347,11 @@ export default function Reviews() {
             <button
               type="button"
               onClick={openReviewForm}
-              disabled={isLoadingProducts}
+              disabled={
+                isLoadingProducts ||
+                authStatus === "loading" ||
+                !guestReady
+              }
               className="min-h-11 rounded-lg border border-[#C99524] px-4 text-[9px] font-bold tracking-[0.14em] text-[#21130D] transition hover:bg-[#C99524] disabled:opacity-60"
             >
               {isLoadingProducts ? "LOADING..." : "WRITE A REVIEW"}
@@ -485,20 +580,51 @@ export default function Reviews() {
       >
         <form onSubmit={submitReview} className="p-5 sm:p-6">
           <Field label="Customer Name" required>
-            <Input required value={customer?.name || ""} readOnly />
+            <Input
+              required
+              value={authStatus === "authenticated" ? customer?.name || "" : guest?.name || ""}
+              readOnly
+            />
+          </Field>
+          <Field label="Purchased Order" required className="mt-4">
+            <Select
+              required
+              value={form.order_id}
+              onChange={(event) => {
+                const nextOrder = eligibleOrders.find(
+                  (order) => order.id === event.target.value,
+                );
+                setForm({
+                  ...form,
+                  order_id: event.target.value,
+                  product_id: nextOrder
+                    ? getReviewableProducts(nextOrder)[0]?.product_id || ""
+                    : "",
+                });
+                setFormError("");
+              }}
+            >
+              <option value="">Select order</option>
+              {eligibleOrders.map((order) => (
+                <option key={order.id} value={order.id}>
+                  {order.order_number || order.id} · {formatDate(order.created_at)}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Product" required className="mt-4">
             <Select
               required
               value={form.product_id}
-              onChange={(event) =>
-                setForm({ ...form, product_id: event.target.value })
-              }
+              onChange={(event) => {
+                setForm({ ...form, product_id: event.target.value });
+                setFormError("");
+              }}
             >
               <option value="">Select product</option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name}
+              {selectedProducts.map((item) => (
+                <option key={item.product_id} value={item.product_id}>
+                  {item.product_name}
                 </option>
               ))}
             </Select>

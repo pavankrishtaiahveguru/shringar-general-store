@@ -1,3 +1,10 @@
+import { getProductBadge } from "@/utils/productBadge";
+import {
+  getAvailableStock,
+  getProductStockStatus,
+  getStockStatus,
+} from "@/utils/productAvailability";
+
 function getVariantValue(variant) {
   return typeof variant === "string"
     ? variant
@@ -56,8 +63,11 @@ export function createProductSnapshot(product, selectedVariant = null) {
     sku: variant?.sku || product.sku || null,
     variantId: variant?.id || null,
     variantName: selectedVariant,
-    stock: Number(variant?.stock ?? product.stock ?? 0),
-    badge: product.badge || product.badges?.[0] || null,
+    stock: getAvailableStock(variant || product),
+    stockStatus: variant
+      ? getStockStatus(variant)
+      : getProductStockStatus(product),
+    badge: getProductBadge(product),
     href: product.href || `/product/${encodeURIComponent(slug)}`,
   };
 }

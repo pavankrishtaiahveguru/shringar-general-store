@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,6 +16,7 @@ import {
 } from "react-icons/fi";
 
 import { useCart } from "@/context/CartContext";
+import ProductStockBadge from "@/components/product/ProductStockBadge";
 
 function formatPrice(price) {
   return `₹${price.toLocaleString("en-IN")}`;
@@ -26,15 +28,57 @@ function isRemoteImage(src) {
 
 export default function CartPage() {
   const router = useRouter();
+  const [checkoutPending, setCheckoutPending] = useState(false);
   const {
     cartItems,
     cartCount,
     subtotal,
+    isCartRevalidating,
+    canProceedToCheckout,
+    refreshCartAvailability,
     increaseQuantity,
     decreaseQuantity,
     removeFromCart,
     clearCart,
   } = useCart();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshCartAvailability();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshCartAvailability]);
+
+  const handleIncreaseQuantity = async (item) => {
+    try {
+      const result = await increaseQuantity(
+        item.id,
+        item.variant,
+        item.variantId,
+      );
+      if (!result.increased) toast.error(result.message);
+    } catch (error) {
+      toast.error(error.message || "Unable to verify current stock.");
+    }
+  };
+
+  const handleProceedToCheckout = async () => {
+    setCheckoutPending(true);
+    try {
+      const result = await refreshCartAvailability();
+      if (!result.valid) {
+        toast.error("Please review your cart before checkout.", {
+          description: result.issues[0]?.message,
+        });
+        return;
+      }
+      router.push("/checkout");
+    } catch (error) {
+      toast.error(error.message || "Unable to verify your cart.");
+    } finally {
+      setCheckoutPending(false);
+    }
+  };
 
   const shipping = 0;
   const total = subtotal + shipping;
@@ -190,6 +234,34 @@ export default function CartPage() {
                                 </span>
                               </p>
                             )}
+                            {item.availability?.stockStatus && (
+                              <ProductStockBadge
+                                status={item.availability.stockStatus}
+                                className="mt-2"
+                              />
+                            )}
+                            {item.stockIssue && (
+                              <p
+                                role="alert"
+                                className={`mt-2 max-w-xl font-sans text-xs leading-5 ${
+                                  item.availability?.state === "unavailable" ||
+                                  item.availability?.availableStock === 0
+                                    ? "text-[#A6423B]"
+                                    : "text-[#A86310]"
+                                }`}
+                              >
+                                {item.stockIssue}
+                              </p>
+                            )}
+                            {item.availability?.state === "verification_error" && (
+                              <button
+                                type="button"
+                                onClick={() => void refreshCartAvailability()}
+                                className="mt-2 min-h-9 font-sans text-[9px] font-bold tracking-[0.12em] text-[#6B5A4E] underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                              >
+                                RETRY STOCK CHECK
+                              </button>
+                            )}
                           </div>
 
                           <button
@@ -245,10 +317,13 @@ export default function CartPage() {
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  increaseQuantity(item.id, item.variant)
+                                onClick={() => void handleIncreaseQuantity(item)}
+                                disabled={
+                                  isCartRevalidating ||
+                                  item.availability?.state !== "available" ||
+                                  item.quantity >= item.availability.availableStock
                                 }
-                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C99524]"
+                                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[#F5EBDD] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C99524] disabled:cursor-not-allowed disabled:opacity-40"
                                 aria-label="Increase quantity"
                               >
                                 <FiPlus className="h-3.5 w-3.5" />
@@ -318,10 +393,15 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  onClick={() => router.push("/checkout")}
-                  className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                  onClick={() => void handleProceedToCheckout()}
+                  disabled={
+                    checkoutPending ||
+                    isCartRevalidating ||
+                    !canProceedToCheckout
+                  }
+                  className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[10px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[#21130D] disabled:hover:text-[#F5EBDD]"
                 >
-                  PROCEED TO CHECKOUT
+                  {checkoutPending ? "CHECKING STOCK..." : "PROCEED TO CHECKOUT"}
                   <FiArrowRight className="h-4 w-4" />
                 </button>
 

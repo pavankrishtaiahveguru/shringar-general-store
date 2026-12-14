@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5050/api";
+const apiUrl =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === "production"
+    ? "https://sgs-backend-ebon.vercel.app/api"
+    : "http://localhost:5050/api");
 const apiOrigin = new URL(apiUrl);
 
 if (!["http:", "https:"].includes(apiOrigin.protocol)) {

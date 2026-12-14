@@ -1,12 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
   FiArrowLeft,
-  FiArrowRight,
   FiCheck,
   FiHeart,
   FiShoppingBag,
@@ -14,6 +13,14 @@ import {
 } from "react-icons/fi";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import ProductImageGallery from "@/components/product/ProductImageGallery";
+import RelatedProducts from "@/components/product/RelatedProducts";
+import ProductStockBadge from "@/components/product/ProductStockBadge";
+import {
+  getAvailableStock,
+  getStockStatus,
+} from "@/utils/productAvailability";
+import { getDisplayableProductSku } from "@/utils/productSku";
 
 function getVariantValue(variant) {
   return typeof variant === "string"
@@ -21,45 +28,38 @@ function getVariantValue(variant) {
     : variant?.size ?? variant?.variant_name ?? null;
 }
 
-function isRemoteImage(src) {
-  return typeof src === "string" && /^https?:\/\//i.test(src);
-}
-
 export default function ProductDetails({ product }) {
-  const [selectedImage, setSelectedImage] = useState(0);
+  const router = useRouter();
   const [selectedVariant, setSelectedVariant] = useState(
     getVariantValue(product.variants?.[0]),
   );
-  const { addToCart } = useCart();
+  const [buyNowQuantity, setBuyNowQuantity] = useState(1);
+  const [buyNowPending, setBuyNowPending] = useState(false);
+  const { addToCart, validateBuyNowSelection } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
+  const sku = getDisplayableProductSku(product.sku);
+  const hasVariants = product.variants?.length > 0;
   const selectedVariantDetails = product.variants?.find(
     (variant) => getVariantValue(variant) === selectedVariant,
   );
-  const availableStock = product.variants?.length
+  const availableStock = hasVariants
     ? selectedVariantDetails?.active === false
       ? 0
-      : (selectedVariantDetails?.stock ?? product.stock)
-    : product.stock;
+      : getAvailableStock(selectedVariantDetails)
+    : getAvailableStock(product);
+  const stockStatus = hasVariants
+    ? selectedVariantDetails
+      ? getStockStatus(selectedVariantDetails)
+      : "out_of_stock"
+    : getStockStatus(product);
+  const canPurchase =
+    availableStock > 0 && (!hasVariants || Boolean(selectedVariantDetails));
   const displayPrice = selectedVariantDetails?.price ?? product.price;
   const displayOriginalPrice =
     selectedVariantDetails?.original_price ??
     selectedVariantDetails?.originalPrice ??
     product.originalPrice;
-
-  const images = product.images?.length
-    ? product.images
-    : product.image
-      ? [product.image]
-      : [];
-
-  const nextImage = () => {
-    setSelectedImage((prev) => (prev === images.length - 1 ? 0 : prev + 1));
-  };
-
-  const previousImage = () => {
-    setSelectedImage((prev) => (prev === 0 ? images.length - 1 : prev - 1));
-  };
 
   const formatPrice = (price) => {
     return `₹${price.toLocaleString("en-IN")}`;
@@ -84,10 +84,63 @@ export default function ProductDetails({ product }) {
   };
 
   const handleAddToCart = () => {
-    addToCart(product, 1, selectedVariant);
+    if (!canPurchase) return;
+    if (!addToCart(product, 1, selectedVariant)) {
+      toast.error("This product is currently unavailable.");
+      return;
+    }
     toast.success("Added to cart", {
       description: `${product.name} has been added to your cart.`,
     });
+  };
+
+  const handleBuyNow = async () => {
+    if (!product?.id || !product?.slug) {
+      toast.error("This product cannot be checked out.");
+      return;
+    }
+    if (
+      hasVariants &&
+      (!selectedVariantDetails ||
+        !selectedVariantDetails.id ||
+        selectedVariantDetails.active === false)
+    ) {
+      toast.error("Select an available product variant.");
+      return;
+    }
+
+    const quantity = Number(buyNowQuantity);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      toast.error("Enter a valid quantity.");
+      return;
+    }
+
+    setBuyNowPending(true);
+    try {
+      const variantId = hasVariants ? selectedVariantDetails.id : null;
+      const validation = await validateBuyNowSelection(
+        product,
+        variantId,
+        quantity,
+      );
+      if (!validation.valid) {
+        toast.error(validation.message);
+        return;
+      }
+
+      const selection = new URLSearchParams({
+        purchase: "buy-now",
+        slug: product.slug,
+        quantity: String(quantity),
+      });
+      if (variantId) selection.set("variant_id", variantId);
+      router.push(`/checkout?${selection.toString()}`);
+    } catch (error) {
+      console.error("Unable to start Buy Now checkout.", error);
+      toast.error(error.message || "Unable to start checkout. Please try again.");
+    } finally {
+      setBuyNowPending(false);
+    }
   };
 
   return (
@@ -122,135 +175,35 @@ export default function ProductDetails({ product }) {
           {/* =========================
               LEFT - PRODUCT GALLERY
           ========================= */}
-          <div className="mx-auto w-full max-w-[400px]">
-            {/* Main Image */}
-            <div className="group relative overflow-hidden rounded-feature bg-[#F5EBDD] shadow-[0_6px_18px_rgba(80,48,16,0.08)]">
-              <div className="relative aspect-[4/4.3]">
-                {images[selectedImage] ? (
-                  <Image
-                    src={images[selectedImage]}
-                    alt={product.name}
-                    fill
-                    priority
-                    loading="eager"
-                    unoptimized={isRemoteImage(images[selectedImage])}
-                    sizes="(max-width: 1024px) 80vw, 400px"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
-                ) : (
-                  <div
-                    aria-label={`${product.name} image is not available`}
-                    className="absolute inset-0 bg-[#F5EBDD]"
-                  />
-                )}
-
-                {/* Image Counter */}
-                {images.length > 1 && (
-                  <div className="absolute bottom-3 left-3 rounded-full bg-[#21130D]/80 px-2.5 py-1.5 font-sans text-[8px] font-semibold tracking-[0.12em] text-[#F5EBDD]">
-                    {String(selectedImage + 1).padStart(2, "0")} /{" "}
-                    {String(images.length).padStart(2, "0")}
-                  </div>
-                )}
-
-                {/* Product Badge */}
-                {product.badge && (
-                  <span className="absolute left-3 top-3 rounded-full bg-[#21130D] px-3 py-1.5 font-sans text-[7px] font-bold tracking-[0.16em] text-[#F5EBDD] sm:left-4 sm:top-4 sm:text-[8px]">
-                    {product.badge}
-                  </span>
-                )}
-
-                {/* Wishlist */}
-                <button
-                  type="button"
-                  onClick={handleWishlist}
-                  aria-label={
-                    isWishlisted ? "Remove from wishlist" : "Add to wishlist"
-                  }
-                  className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#FCF8F2]/90 transition-all duration-300 sm:right-4 sm:top-4 sm:h-10 sm:w-10 ${
-                    isWishlisted
-                      ? "text-[#C99524]"
-                      : "text-[#21130D] hover:bg-[#C99524]"
-                  }`}
-                >
-                  <FiHeart
-                    className="h-4 w-4"
-                    fill={isWishlisted ? "currentColor" : "none"}
-                  />
-                </button>
-
-                {/* Previous Image */}
-                {images.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={previousImage}
-                    aria-label="Previous product image"
-                    className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:left-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
-                  >
-                    <FiArrowLeft className="h-4 w-4" />
-                  </button>
-                )}
-
-                {/* Next Image */}
-                {images.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={nextImage}
-                    aria-label="Next product image"
-                    className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#FCF8F2]/90 text-[#21130D] opacity-100 transition-all duration-300 hover:bg-[#C99524] sm:right-4 sm:h-10 sm:w-10 md:opacity-0 md:group-hover:opacity-100"
-                  >
-                    <FiArrowRight className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Small Image Selector */}
-            {images.length > 1 && (
-              <div className="mt-3 flex items-center justify-center">
-                <div className="flex max-w-full gap-2 overflow-x-auto scrollbar-none">
-                  {images.map((image, index) => (
-                    <button
-                      key={`${image}-${index}`}
-                      type="button"
-                      onClick={() => setSelectedImage(index)}
-                      aria-label={`View product image ${index + 1}`}
-                      className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-control border transition-all duration-300 sm:h-14 sm:w-14 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] ${
-                        selectedImage === index
-                          ? "border-2 border-[#C99524]"
-                          : "border border-[#E5D8C8] hover:border-[#C99524]/60"
-                      }`}
-                    >
-                      <Image
-                        src={image}
-                        alt={`${product.name} ${index + 1}`}
-                        fill
-                        sizes="56px"
-                        className="object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Image Indicators */}
-            {images.length > 1 && (
-              <div className="mt-3 flex justify-center gap-1.5">
-                {images.map((_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => setSelectedImage(index)}
-                    aria-label={`View image ${index + 1}`}
-                    className={`h-1 rounded-full transition-all duration-300 ${
-                      selectedImage === index
-                        ? "w-5 bg-[#C99524]"
-                        : "w-1.5 bg-[#C9B9AA]"
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
+          <div className="relative mx-auto w-full max-w-[400px]">
+            <ProductImageGallery
+              productName={product.name}
+              images={
+                product.images?.length
+                  ? product.images
+                  : product.image
+                    ? [product.image]
+                    : []
+              }
+              badge={product.badge}
+            />
+            <button
+              type="button"
+              onClick={handleWishlist}
+              aria-label={
+                isWishlisted ? "Remove from wishlist" : "Add to wishlist"
+              }
+              className={`absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#FCF8F2]/90 transition-all duration-300 sm:right-4 sm:top-4 ${
+                isWishlisted
+                  ? "text-[#C99524]"
+                  : "text-[#21130D] hover:bg-[#C99524]"
+              }`}
+            >
+              <FiHeart
+                className="h-4 w-4"
+                fill={isWishlisted ? "currentColor" : "none"}
+              />
+            </button>
           </div>
 
           {/* =========================
@@ -267,6 +220,12 @@ export default function ProductDetails({ product }) {
               {product.name}
             </h1>
 
+            {sku && (
+              <p className="mt-3 font-sans text-xs tracking-[0.08em] text-[#9A8B7E]">
+                SKU: {sku}
+              </p>
+            )}
+
             {/* Description */}
             {product.description && (
               <p className="mt-5 max-w-xl font-sans text-sm leading-7 text-[#6B5A4E]">
@@ -276,9 +235,13 @@ export default function ProductDetails({ product }) {
 
             {/* Price */}
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <span className="font-sans text-2xl font-bold text-[#21130D]">
-                {formatPrice(Number(displayPrice))}
-              </span>
+              <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                <span className="font-sans text-2xl font-bold text-[#21130D]">
+                  {formatPrice(Number(displayPrice))}
+                </span>
+
+                {stockStatus && <ProductStockBadge status={stockStatus} />}
+              </div>
 
               {displayOriginalPrice && (
                 <>
@@ -294,6 +257,12 @@ export default function ProductDetails({ product }) {
                 </>
               )}
             </div>
+
+            {stockStatus === "out_of_stock" && (
+              <p className="mt-2 font-sans text-xs text-[#A6423B]">
+                This product is currently unavailable.
+              </p>
+            )}
 
             {/* Divider */}
             <div className="my-6 h-px bg-[#E5D8C8]" />
@@ -337,12 +306,33 @@ export default function ProductDetails({ product }) {
               </div>
             )}
 
+            <div className="mt-6 flex items-center gap-4">
+              <label
+                htmlFor="buy-now-quantity"
+                className="font-sans text-[9px] font-bold tracking-[0.18em] text-[#6B5A4E]"
+              >
+                BUY NOW QUANTITY
+              </label>
+              <input
+                id="buy-now-quantity"
+                type="number"
+                min="1"
+                step="1"
+                value={buyNowQuantity}
+                onChange={(event) =>
+                  setBuyNowQuantity(Number(event.target.value))
+                }
+                disabled={buyNowPending}
+                className="h-10 w-20 rounded-control border border-[#D9C9B8] bg-[#FCF8F2] px-3 text-center font-sans text-sm font-semibold text-[#21130D] disabled:opacity-60"
+              />
+            </div>
+
             {/* Actions */}
             <div className="mt-6 flex flex-col gap-4 sm:flex-row">
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={!availableStock || (product.variants?.length > 0 && !selectedVariant)}
+                disabled={!canPurchase}
                 className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#21130D] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
                 <FiShoppingBag className="h-5 w-5 sm:h-4 sm:w-4" />
@@ -351,10 +341,17 @@ export default function ProductDetails({ product }) {
 
               <button
                 type="button"
-                disabled={!availableStock}
+                onClick={handleBuyNow}
+                disabled={
+                  buyNowPending ||
+                  !canPurchase ||
+                  !product?.id ||
+                  !product?.slug ||
+                  (hasVariants && !selectedVariantDetails)
+                }
                 className="flex h-14 w-full items-center justify-center gap-3 rounded-xl border border-[#C99524] bg-[#C99524] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
-                BUY NOW
+                {buyNowPending ? "CHECKING STOCK..." : "BUY NOW"}
               </button>
             </div>
 
@@ -369,8 +366,10 @@ export default function ProductDetails({ product }) {
                   </p>
 
                   <p className="mt-1 font-sans text-xs leading-5 text-[#6B5A4E]">
-                    Enter your pincode at checkout to check delivery
-                    availability and charges.
+                    Estimated Delivery:{" "}
+                    <span className="font-semibold text-[#C99524]">
+                      5–7 Working Days
+                    </span>
                   </p>
                 </div>
               </div>
@@ -418,6 +417,8 @@ export default function ProductDetails({ product }) {
           </div>
         </section>
       )}
+
+      <RelatedProducts productId={product.id} />
 
       {/* Back */}
       <div className="mx-auto max-w-[1300px] px-5 py-7 sm:px-8 lg:px-10">

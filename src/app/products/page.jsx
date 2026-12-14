@@ -1,5 +1,6 @@
 import CategoryProducts from "@/components/category/CategoryProducts";
 import { apiRequest } from "@/lib/apiClient";
+import { getProductBadge } from "@/utils/productBadge";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ function mapProduct(product) {
     price: Number(product.price),
     originalPrice:
       product.original_price == null ? null : Number(product.original_price),
-    badge: product.badges?.[0] || null,
+    badge: getProductBadge(product),
     href: `/product/${encodeURIComponent(product.slug)}`,
   };
 }
