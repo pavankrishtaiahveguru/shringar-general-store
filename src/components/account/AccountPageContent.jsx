@@ -206,7 +206,7 @@ function AccountDashboardContent() {
     ready: guestReady,
     error: guestSessionError,
     orderAccessEntries,
-    exitGuest,
+    logoutGuest,
   } = useGuestSession();
   const reduceMotion = useReducedMotionPreference();
   const { cartItems, cartCount, subtotal, clearCart } = useCart();
@@ -613,10 +613,23 @@ function AccountDashboardContent() {
     if (isGuestMode) {
       try {
         isLoggingOut.current = true;
-        exitGuest();
+        await logoutGuest();
         setProfile(null);
         setOrders([]);
         setAddresses([]);
+        setProfileDraft(null);
+        setIsEditingProfile(false);
+        setSelectedOrderId(null);
+        setOrderDetails(null);
+        setOrderDetailsLoading(false);
+        setOrderDetailsError("");
+        orderDetailsRequestVersion.current += 1;
+        setAddressDraft(emptyAddress);
+        setAddressError("");
+        setIsAddressFormOpen(false);
+        setEditingAddressId(null);
+        setOrdersError("");
+        setLoadError("");
         toast.success("Guest session ended.");
         router.push("/");
         router.refresh();

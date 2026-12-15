@@ -23,7 +23,7 @@ import { getSafeStorefrontRedirect } from "@/lib/navigation";
 export default function LoginForm() {
   const router = useRouter();
   const { checkSession } = useCustomerAuth();
-  const { guest, ready: guestReady, exitGuest } = useGuestSession();
+  const { guest, ready: guestReady, logoutGuest } = useGuestSession();
   const reduceMotion = useReducedMotionPreference();
   const [view, setView] = useState("email");
   const [email, setEmail] = useState("");
@@ -239,13 +239,12 @@ export default function LoginForm() {
           Shopping as <strong className="text-[#21130D]">{guest.name}</strong>.{" "}
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               try {
-                exitGuest();
+                await logoutGuest();
                 toast.success("Guest shopping details cleared.");
-              } catch (storageError) {
-                console.error("Unable to exit guest shopping.", storageError);
-                toast.error("Unable to clear guest shopping details.");
+              } catch (logoutError) {
+                toast.error(logoutError.message || "Unable to end guest mode.");
               }
             }}
             className="font-semibold text-[#A65346] underline underline-offset-2"

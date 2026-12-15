@@ -89,6 +89,42 @@ body {
   flex-direction: column;
 }
 
+.admin-surface :is(
+  button:not([role="switch"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea
+) {
+  @apply rounded-xl;
+}
+
+.admin-surface :is(section, form)[class*="border"][class*="bg-"],
+.admin-surface :is(div, span)[class*="border"][class*="bg-"]:not([class*="rounded-full"]) {
+  @apply rounded-xl;
+}
+
+.admin-surface div[class*="border"][class*="bg-"]:has(table) {
+  @apply overflow-hidden rounded-xl;
+}
+
+.admin-surface img[class*="border"] {
+  @apply rounded-xl;
+}
+
+.admin-surface :is(div, span, figure)[class*="overflow-hidden"][class*="aspect-"],
+.admin-surface :is(div, span)[class*="overflow-hidden"][class*="bg-"] {
+  @apply rounded-xl;
+}
+
+.admin-surface input[type="file"]::file-selector-button {
+  @apply rounded-xl;
+}
+
+.admin-surface :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #C99524;
+  outline-offset: 2px;
+}
+
 .customer-storefront button:not([class*="rounded-"]) {
   border-radius: var(--radius-action);
 }

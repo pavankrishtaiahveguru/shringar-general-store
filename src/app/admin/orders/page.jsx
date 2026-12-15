@@ -63,6 +63,8 @@ function mapAdminOrder(order) {
     shipping: order.shipping_amount,
     shippingService: order.shipping_service || "STANDARD",
     shippingCarrier: order.shipping_carrier || null,
+    shippingServiceName: order.shipping_service_name || null,
+    deliveryMethod: order.delivery_method || null,
     packageWeightGrams: order.package_weight_grams ?? null,
     tax: order.tax_amount,
     coupon: order.coupon_id ? "Applied (code not recorded)" : "—",
@@ -112,6 +114,7 @@ export default function OrdersPage() {
   const [serviceability, setServiceability] = useState(null);
   const [pickupDate, setPickupDate] = useState("");
   const [pickupTime, setPickupTime] = useState("");
+  const [manualDeliveryReason, setManualDeliveryReason] = useState("");
   const [labelUrl, setLabelUrl] = useState("");
   const [resolutionAwb, setResolutionAwb] = useState("");
   const [resolutionConfirmedNotCreated, setResolutionConfirmedNotCreated] = useState(false);
@@ -123,66 +126,7 @@ export default function OrdersPage() {
   const [dtdcReconcileAwb, setDtdcReconcileAwb] = useState("");
   const [dtdcReconcileReference, setDtdcReconcileReference] = useState("");
   const [resolutionReason, setResolutionReason] = useState("");
-  const [diagnosticOrderFilter, setDiagnosticOrderFilter] = useState("");
-  const [diagnosticOperationFilter, setDiagnosticOperationFilter] = useState("");
-  const [diagnosticSuccessFilter, setDiagnosticSuccessFilter] = useState("");
-  const [diagnosticPage, setDiagnosticPage] = useState(1);
-  const [diagnosticReload, setDiagnosticReload] = useState(0);
-  const [diagnostics, setDiagnostics] = useState([]);
-  const [diagnosticPagination, setDiagnosticPagination] = useState({
-    page: 1,
-    limit: 25,
-    total: 0,
-  });
-  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
-  const [diagnosticsError, setDiagnosticsError] = useState("");
-  const [selectedDiagnostic, setSelectedDiagnostic] = useState(null);
   const filtered = useMemo(() => items.filter((item) => (`${item.orderNumber} ${item.customer}`.toLowerCase().includes(search.toLowerCase())) && (!status || item.status === status)), [items, search, status]);
-
-  useEffect(() => {
-    const query = new URLSearchParams({
-      page: String(diagnosticPage),
-      limit: "25",
-    });
-    if (diagnosticOrderFilter.trim()) {
-      query.set("order_number", diagnosticOrderFilter.trim());
-    }
-    if (diagnosticOperationFilter) {
-      query.set("operation", diagnosticOperationFilter);
-    }
-    if (diagnosticSuccessFilter) {
-      query.set("success", diagnosticSuccessFilter);
-    }
-    let active = true;
-    apiRequest(`admin/orders/diagnostics/delhivery?${query}`)
-      .then((response) => {
-        if (!active) return;
-        setDiagnostics(response.data?.operations || []);
-        setDiagnosticsError("");
-        setDiagnosticPagination(response.data?.pagination || {
-          page: diagnosticPage,
-          limit: 25,
-          total: 0,
-        });
-      })
-      .catch((loadError) => {
-        if (!active) return;
-        setDiagnostics([]);
-        setDiagnosticsError(loadError.message || "Unable to load Delhivery diagnostics.");
-      })
-      .finally(() => {
-        if (active) setDiagnosticsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [
-    diagnosticPage,
-    diagnosticOrderFilter,
-    diagnosticOperationFilter,
-    diagnosticSuccessFilter,
-    diagnosticReload,
-  ]);
 
   const loadOrderDetails = async (orderId, showLoading = false) => {
     if (showLoading) setSelectedLoading(true);
@@ -243,7 +187,10 @@ export default function OrdersPage() {
     setShippingAction("serviceability");
     setServiceability(null);
     try {
-      const isDtdc = selected.shippingCarrier === "DTDC";
+      if (!["DELHIVERY", "DTDC"].includes(carrierKind)) {
+        throw new Error("Serviceability checks are not available for this delivery partner.");
+      }
+      const isDtdc = carrierKind === "DTDC";
       const response = await apiRequest(
         isDtdc
           ? `admin/orders/${selected.id}/dtdc/serviceability`
@@ -313,7 +260,49 @@ export default function OrdersPage() {
     },
   );
 
-  const canResolveShipment = Boolean(selected?.shipment?.resolution_ready);
+  const carrierKind = !selected
+    ? null
+    : selected.shippingCarrier === "RAPIDO" ||
+        selected.deliveryMethod === "LOCAL_MANUAL"
+      ? "RAPIDO"
+      : selected.shippingCarrier === "DTDC" ||
+          String(selected.shippingService || "").startsWith("DTDC")
+        ? "DTDC"
+        : "DELHIVERY";
+  const carrierLabel = {
+    RAPIDO: "Rapido Local",
+    DTDC: "DTDC",
+    DELHIVERY: "Delhivery",
+  }[carrierKind] || "";
+  const canResolveShipment =
+    carrierKind === "DELHIVERY" && Boolean(selected?.shipment?.resolution_ready);
+  const manualDeliverySteps = [
+    ["SHIPPED", "MARK HANDED OVER"],
+    ["OUT_FOR_DELIVERY", "MARK OUT FOR DELIVERY"],
+    ["DELIVERED", "MARK DELIVERED"],
+  ];
+  const manualStatusOrder = ["PROCESSING", "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"];
+  const manualStatusIndex = manualStatusOrder.indexOf(selected?.status);
+  const manualDeliveryOptions = manualDeliverySteps.filter(
+    ([value]) => manualStatusOrder.indexOf(value) > manualStatusIndex,
+  );
+  const updateManualDelivery = async (value) => {
+    setShippingAction("manual-delivery");
+    try {
+      await apiRequest(`admin/orders/${selected.id}/status`, {
+        method: "PATCH",
+        body: { shipping_status: value, reason: manualDeliveryReason },
+      });
+      setManualDeliveryReason("");
+      await loadOrderDetails(selected.id);
+      window.dispatchEvent(new Event("sgs-orders-updated"));
+      toast.success("Delivery status updated");
+    } catch (error) {
+      toast.error(error.message || "Unable to update delivery status");
+    } finally {
+      setShippingAction("");
+    }
+  };
   const paymentAttempts = Array.isArray(selected?.payments) ? selected.payments : [];
   const reversedPayments = [...paymentAttempts].reverse();
   const capturedPayment = reversedPayments.find((payment) => payment.status === "CAPTURED");
@@ -464,214 +453,6 @@ export default function OrdersPage() {
           ))}
         />
       </div>
-
-      <section className="border border-[#E5D8C8] bg-white">
-        <div className="flex flex-col gap-3 border-b border-[#E5D8C8] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-heading text-xl text-[#21130D]">
-              Delhivery API diagnostics
-            </h2>
-            <p className="mt-1 text-xs text-[#6B5A4E]">
-              Sanitized request and response records are retained according to backend configuration.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDiagnosticsLoading(true);
-              setDiagnosticReload((value) => value + 1);
-            }}
-            disabled={diagnosticsLoading}
-            className="min-h-10 border border-[#D9C9B8] px-3 text-[10px] font-bold disabled:opacity-50"
-          >
-            {diagnosticsLoading ? "LOADING..." : "REFRESH"}
-          </button>
-        </div>
-        <div className="grid gap-3 border-b border-[#E5D8C8] bg-[#FCF8F2] p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <input
-            value={diagnosticOrderFilter}
-            onChange={(event) => {
-              setDiagnosticsLoading(true);
-              setDiagnosticOrderFilter(event.target.value);
-              setDiagnosticPage(1);
-            }}
-            maxLength={50}
-            placeholder="Filter by order number"
-            aria-label="Filter Delhivery diagnostics by order number"
-            className="min-h-10 border border-[#E5D8C8] bg-white px-3 text-xs"
-          />
-          <select
-            value={diagnosticOperationFilter}
-            onChange={(event) => {
-              setDiagnosticsLoading(true);
-              setDiagnosticOperationFilter(event.target.value);
-              setDiagnosticPage(1);
-            }}
-            aria-label="Filter Delhivery diagnostics by operation"
-            className="min-h-10 border border-[#E5D8C8] bg-white px-3 text-xs"
-          >
-            <option value="">All operations</option>
-            {[
-              "PINCODE_SERVICEABILITY",
-              "SERVICEABILITY_RESPONSE_VALIDATION",
-              "SHIPMENT_MANIFEST",
-              "AWB_EXTRACTION",
-              "TRACKING_REFRESH",
-              "PACKING_SLIP_RETRIEVAL",
-              "PACKING_SLIP_RESPONSE_VALIDATION",
-              "PICKUP_REQUEST_CREATION",
-              "WEBHOOK_SCAN_PUSH",
-              "SHIPMENT_RECONCILIATION",
-              "UNMATCHED_EVENT_RECONCILIATION",
-            ].map((operation) => (
-              <option key={operation} value={operation}>
-                {operation.replaceAll("_", " ")}
-              </option>
-            ))}
-          </select>
-          <select
-            value={diagnosticSuccessFilter}
-            onChange={(event) => {
-              setDiagnosticsLoading(true);
-              setDiagnosticSuccessFilter(event.target.value);
-              setDiagnosticPage(1);
-            }}
-            aria-label="Filter Delhivery diagnostics by result"
-            className="min-h-10 border border-[#E5D8C8] bg-white px-3 text-xs"
-          >
-            <option value="">All results</option>
-            <option value="true">Success</option>
-            <option value="false">Failure</option>
-          </select>
-        </div>
-        {diagnosticsError && (
-          <p role="alert" className="border-b border-[#E6C7C2] bg-[#FBF0EE] p-3 text-xs text-[#9A5147]">
-            {diagnosticsError}
-          </p>
-        )}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left">
-            <thead>
-              <tr className="border-b border-[#E5D8C8] bg-[#F5EBDD]/60 text-[9px] font-bold tracking-[0.12em] text-[#6B5A4E]">
-                {["OPERATION", "ORDER", "TIMESTAMP", "ENVIRONMENT", "HTTP", "DURATION", "RESULT", "DETAILS"].map((heading) => (
-                  <th key={heading} className="px-3 py-3">{heading}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {diagnostics.map((operation) => (
-                <tr key={operation.id} className="border-b border-[#F0E7DC] text-xs">
-                  <td className="px-3 py-3 font-semibold">{operation.operation_name.replaceAll("_", " ")}</td>
-                  <td className="px-3 py-3">{operation.order_number || "—"}</td>
-                  <td className="px-3 py-3">{formatDateTime(operation.request_timestamp || operation.created_at)}</td>
-                  <td className="px-3 py-3">{operation.environment}</td>
-                  <td className="px-3 py-3">{operation.http_status ?? "—"}</td>
-                  <td className="px-3 py-3">{operation.duration_ms} ms</td>
-                  <td className="px-3 py-3">
-                    <StatusBadge status={operation.success ? "Success" : "Failure"} />
-                    {operation.error_message && (
-                      <p className="mt-1 max-w-xs whitespace-normal text-[10px] text-[#9A5147]">
-                        {operation.error_code ? `${operation.error_code}: ` : ""}
-                        {operation.error_message}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setSelectedDiagnostic(null);
-                        try {
-                          const detailResponse = await apiRequest(
-                            `admin/orders/diagnostics/delhivery/${operation.id}`,
-                          );
-                          setSelectedDiagnostic(detailResponse.data?.operation || null);
-                        } catch (detailError) {
-                          toast.error(detailError.message || "Unable to load operation details.");
-                        }
-                      }}
-                      className="border border-[#D9C9B8] px-2 py-1 text-[10px] font-bold"
-                    >
-                      INSPECT
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!diagnosticsLoading && diagnostics.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-xs text-[#6B5A4E]">
-                    No Delhivery API operations match these filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex items-center justify-between border-t border-[#E5D8C8] p-4 text-xs text-[#6B5A4E]">
-          <span>
-            Page {diagnosticPagination.page} · {diagnosticPagination.total} records
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setDiagnosticsLoading(true);
-                setDiagnosticPage((page) => Math.max(1, page - 1));
-              }}
-              disabled={diagnosticPage <= 1 || diagnosticsLoading}
-              className="min-h-9 border border-[#D9C9B8] px-3 disabled:opacity-50"
-            >
-              PREVIOUS
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDiagnosticsLoading(true);
-                setDiagnosticPage((page) => page + 1);
-              }}
-              disabled={diagnosticsLoading || diagnosticPage * diagnosticPagination.limit >= diagnosticPagination.total}
-              className="min-h-9 border border-[#D9C9B8] px-3 disabled:opacity-50"
-            >
-              NEXT
-            </button>
-          </div>
-        </div>
-        {selectedDiagnostic && (
-          <div className="space-y-3 border-t border-[#E5D8C8] bg-[#FCF8F2] p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-heading text-lg text-[#21130D]">
-                  {selectedDiagnostic.operation_name.replaceAll("_", " ")}
-                </h3>
-                <p className="mt-1 text-xs text-[#6B5A4E]">
-                  Request {selectedDiagnostic.request_id} · {selectedDiagnostic.http_method || "INTERNAL"}{" "}
-                  {selectedDiagnostic.endpoint_path || "—"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedDiagnostic(null)}
-                className="border border-[#D9C9B8] px-2 py-1 text-[10px] font-bold"
-              >
-                CLOSE
-              </button>
-            </div>
-            {[
-              ["Sanitized request", selectedDiagnostic.request_payload_sanitized],
-              ["Sanitized response", selectedDiagnostic.response_payload_sanitized],
-            ].map(([label, payload]) => (
-              <div key={label}>
-                <h4 className="text-[9px] font-bold tracking-[0.12em] text-[#6B5A4E]">
-                  {label.toUpperCase()}
-                </h4>
-                <pre className="mt-1 max-h-72 overflow-auto border border-[#E5D8C8] bg-white p-3 text-[10px] leading-4 text-[#21130D]">
-                  {JSON.stringify(payload, null, 2) || "null"}
-                </pre>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       <AdminModal
         open={Boolean(selected)}
@@ -951,8 +732,18 @@ export default function OrdersPage() {
                   Current status: <strong>{selected.status}</strong>
                 </p>
                 <p className="mt-2 text-xs text-[#6B5A4E]">
+                  Delivery partner: <strong>{carrierLabel}</strong>
+                  {carrierKind === "RAPIDO" && " (manual local delivery)"}
+                </p>
+                <p className="mt-2 text-xs text-[#6B5A4E]">
                   Selected shipping service:{" "}
-                  <strong>{selected.shippingService.replaceAll("_", " ")}</strong>
+                  <strong>
+                    {selected.shippingServiceName ||
+                      selected.shippingService.replaceAll("_", " ")}
+                  </strong>
+                </p>
+                <p className="mt-2 text-xs text-[#6B5A4E]">
+                  Shipping charge: <strong>{formatCurrency(selected.shipping)}</strong>
                 </p>
                 {selected.status === "CONFIRMED" &&
                   selected.paymentStatus === "PAID" &&
@@ -986,14 +777,65 @@ export default function OrdersPage() {
                     </p>
                   )}
                 <p className="mt-3 text-[10px] leading-4 text-[#9A8B7E]">
-                  Carrier-controlled statuses are updated from Delhivery tracking events.
+                  {carrierKind === "RAPIDO"
+                    ? "Rapido Local is delivered manually. Update its delivery progress in the Rapido Local delivery section; no carrier tracking exists."
+                    : `Carrier-controlled statuses are updated from ${carrierLabel} tracking events.`}
                 </p>
               </section>
             </div>
 
+            {carrierKind === "RAPIDO" ? (
+              <section className="border border-[#E5D8C8] bg-white p-4">
+                <h3 className="font-heading text-lg text-[#21130D]">
+                  Rapido Local delivery
+                </h3>
+                <p className="mt-2 text-xs leading-5 text-[#6B5A4E]">
+                  Booked and handled manually. No Delhivery or DTDC booking, AWB, label or carrier tracking applies to this order.
+                </p>
+                {selected.paymentStatus === "PAID" && manualDeliveryOptions.length > 0 &&
+                  manualStatusIndex >= 0 ? (
+                    <>
+                      <label className="mt-3 block text-xs font-semibold text-[#21130D]">
+                        Delivery update reason
+                        <input
+                          value={manualDeliveryReason}
+                          onChange={(event) => setManualDeliveryReason(event.target.value)}
+                          maxLength={500}
+                          placeholder="e.g. Handed to Rapido rider"
+                          className="mt-2 min-h-10 w-full border border-[#E5D8C8] bg-white px-3"
+                        />
+                      </label>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {manualDeliveryOptions.map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            disabled={
+                              manualDeliveryReason.trim().length < 5 ||
+                              Boolean(shippingAction)
+                            }
+                            onClick={() => updateManualDelivery(value)}
+                            className="min-h-10 border border-[#C99524] px-3 text-[10px] font-bold disabled:opacity-50"
+                          >
+                            {shippingAction === "manual-delivery" ? "UPDATING..." : label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-3 text-xs text-[#6B5A4E]">
+                      {selected.status === "DELIVERED"
+                        ? "This order has been delivered."
+                        : selected.paymentStatus === "PAID" && selected.status === "CONFIRMED"
+                          ? "Mark the order as processing first to start local delivery."
+                          : "Delivery progress can be updated once the order is paid and processing."}
+                    </p>
+                  )}
+              </section>
+            ) : (
             <section className="border border-[#E5D8C8] bg-white p-4">
               <h3 className="font-heading text-lg text-[#21130D]">
-                Delhivery shipping
+                {carrierLabel} shipping
               </h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
@@ -1138,7 +980,7 @@ export default function OrdersPage() {
                 </button>
                 {selected.paymentStatus === "PAID" &&
                   ["CONFIRMED", "PROCESSING"].includes(selected.status) &&
-                  selected.shippingCarrier !== "DTDC" &&
+                  carrierKind === "DELHIVERY" &&
                   (!selected.shipment ||
                     selected.shipment.creation_status === "FAILED") &&
                   serviceability?.serviceable && (
@@ -1161,7 +1003,7 @@ export default function OrdersPage() {
                   )}
                 {selected.shipment?.creation_status === "CREATED" &&
                   selected.shipment?.awb &&
-                  selected.shippingCarrier !== "DTDC" && (
+                  carrierKind === "DELHIVERY" && (
                     <button
                       type="button"
                       disabled={Boolean(shippingAction)}
@@ -1178,7 +1020,7 @@ export default function OrdersPage() {
                         : "GET SHIPPING LABEL"}
                     </button>
                   )}
-                {selected.shippingCarrier === "DTDC" && (
+                {carrierKind === "DTDC" && (
                   <section className="w-full border-t border-[#E5D8C8] pt-4">
                     <p className="text-xs font-semibold text-[#21130D]">DTDC shipment actions</p>
                     <p className="mt-1 text-[10px] leading-4 text-[#6B5A4E]">
@@ -1527,7 +1369,8 @@ export default function OrdersPage() {
                   Open PDF shipping label
                 </a>
               )}
-              {selected.shipment?.creation_status === "CREATED" &&
+              {carrierKind === "DELHIVERY" &&
+                selected.shipment?.creation_status === "CREATED" &&
                 selected.shipment?.pickup_status === "NOT_REQUESTED" && (
                   <div className="mt-4 border-t border-[#E5D8C8] pt-4">
                     <p className="text-xs font-semibold">
@@ -1565,6 +1408,7 @@ export default function OrdersPage() {
                   </div>
                 )}
             </section>
+            )}
 
             <details className="border border-[#E5D8C8] bg-white p-4">
               <summary className="cursor-pointer font-heading text-lg text-[#21130D]">

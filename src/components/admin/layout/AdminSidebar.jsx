@@ -65,7 +65,7 @@ export default function AdminSidebar({ open, onClose, onLoggedOut }) {
             const Icon = item.icon;
             const active = item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
             return (
-              <Link key={item.href} href={item.href} onClick={onClose} className={`mb-1 flex min-h-11 items-center gap-3 px-3 text-sm transition-colors ${active ? "bg-[#C99524] text-[#21130D]" : "text-[#C9B9AA] hover:bg-white/5 hover:text-[#F5EBDD]"}`}>
+              <Link key={item.href} href={item.href} onClick={onClose} className={`mb-1 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors ${active ? "bg-[#C99524] text-[#21130D]" : "text-[#C9B9AA] hover:bg-white/5 hover:text-[#F5EBDD]"}`}>
                 <Icon className="h-4 w-4" />
                 <span>{item.label}</span>
               </Link>

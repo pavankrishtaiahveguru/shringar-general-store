@@ -114,7 +114,7 @@ export default function CartDrawer() {
 
       {/* Drawer */}
       <aside
-        className={`viewport-h fixed right-0 top-0 z-[70] flex w-full max-w-[440px] flex-col rounded-l-none bg-[#FCF8F2] shadow-[-15px_0_50px_rgba(33,19,13,0.15)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:rounded-l-overlay ${
+        className={`viewport-h fixed right-0 top-0 z-[70] flex w-full max-w-[440px] flex-col rounded-l-none rounded-tl-none bg-[#FCF8F2] shadow-[-15px_0_50px_rgba(33,19,13,0.15)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:rounded-l-overlay sm:rounded-tl-none ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
         aria-label="Shopping cart"

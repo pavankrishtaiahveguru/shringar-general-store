@@ -25,7 +25,7 @@ export default function AdminModal({ open, title, description, children, onClose
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 20, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className={`relative max-h-[92dvh] w-full ${size} overflow-y-auto bg-[#FCF8F2] shadow-2xl sm:rounded-sm`}
+        className={`relative max-h-[92dvh] w-full ${size} overflow-y-auto rounded-t-xl bg-[#FCF8F2] shadow-2xl sm:rounded-xl`}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-[#E5D8C8] bg-[#FCF8F2] px-5 py-4 sm:px-6">
           <div>

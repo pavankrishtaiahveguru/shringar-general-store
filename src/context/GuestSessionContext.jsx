@@ -8,6 +8,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import { apiRequest } from "@/lib/apiClient";
 
 const STORAGE_KEY = "shringar-guest-session";
 const BROADCAST_CHANNEL = "shringar-guest-session-sync";
@@ -265,6 +266,26 @@ export function GuestSessionProvider({ children }) {
     channel?.postMessage({ type: "clear-session" });
   }, []);
 
+  const logoutGuest = useCallback(async () => {
+    const tokens = [
+      ...new Set(
+        [
+          snapshot.session.checkoutToken,
+          ...Object.values(snapshot.session.orderTokens),
+        ].filter(isAccessToken),
+      ),
+    ];
+
+    for (let offset = 0; offset < tokens.length; offset += 1000) {
+      await apiRequest("guest/logout", {
+        method: "POST",
+        body: { tokens: tokens.slice(offset, offset + 1000) },
+      });
+    }
+
+    exitGuest();
+  }, [exitGuest]);
+
   const getOrCreateCheckoutToken = useCallback(() => {
     const current = snapshot.session;
     if (current.checkoutToken) return current.checkoutToken;
@@ -308,6 +329,7 @@ export function GuestSessionProvider({ children }) {
       error: store.error,
       enterGuest,
       exitGuest,
+      logoutGuest,
       getOrCreateCheckoutToken,
       rememberOrderToken,
       getOrderToken,
@@ -317,6 +339,7 @@ export function GuestSessionProvider({ children }) {
       store,
       enterGuest,
       exitGuest,
+      logoutGuest,
       getOrCreateCheckoutToken,
       rememberOrderToken,
       getOrderToken,

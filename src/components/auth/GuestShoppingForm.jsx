@@ -106,7 +106,9 @@ export default function GuestShoppingForm() {
         </p>
         <p className="mt-4 font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm">
           Enter your name and mobile number to continue shopping. Your details
-          stay in this browser session and are used for delivery.
+          are used to manage your shopping session, process orders, and
+          coordinate delivery. You can clear your guest details anytime by
+          logging out.
         </p>
 
         {sessionError && (

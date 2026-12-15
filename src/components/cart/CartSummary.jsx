@@ -51,15 +51,8 @@ export default function CartSummary({
         </div>
       </div>
 
-      {/* Free Shipping Note */}
-      <div className="mt-4 rounded-control border border-[#D9C9B8] bg-[#FCF8F2] px-3 py-2.5 text-center">
-        <p className="font-sans text-[9px] font-medium tracking-[0.08em] text-[#6B5A4E]">
-          FREE SHIPPING ABOVE ₹999
-        </p>
-      </div>
-
       {/* Actions */}
-      <div className="mt-5 space-y-3">
+      <div className="mt-4 space-y-3">
         {showViewCart && (
           <Link
             href="/cart"

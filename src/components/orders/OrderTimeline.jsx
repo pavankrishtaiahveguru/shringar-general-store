@@ -90,10 +90,14 @@ export default function OrderTimeline({
   const exceptionEvents = events.filter((event) => event.isException);
   const recordedEvents = events.filter((event) => !event.isException);
   const trackingUrl = safeTrackingUrl(shipment?.tracking_url);
+  // Without a carrier shipment (Rapido Local), delivery progress is recorded
+  // manually by an admin, so those entries are the source of truth. Orders with a
+  // carrier shipment still accept only that carrier's events for these stages.
+  const carrierSources = new Set(shipment ? [provider] : [provider, "ADMIN"]);
   const stages = STAGES.map((stage) => {
     const stageEvents = events.filter((event) => (
       event.status === stage.status &&
-      (!stage.carrierControlled || event.source === provider)
+      (!stage.carrierControlled || carrierSources.has(event.source))
     ));
     const event = stageEvents.at(-1) || null;
     const isCurrent =

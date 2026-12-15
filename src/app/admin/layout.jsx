@@ -41,7 +41,7 @@ export default function AdminLayout({ children }) {
   }, []);
 
   if (pathname === "/admin/login") {
-    return <main className="min-h-dvh bg-[#F5EBDD]">{children}</main>;
+    return <main className="admin-surface min-h-dvh bg-[#F5EBDD]">{children}</main>;
   }
 
   if (!admin) {
@@ -57,7 +57,7 @@ export default function AdminLayout({ children }) {
       />
       <div className="min-w-0 flex-1 lg:ml-0">
         <AdminHeader onMenu={() => setSidebarOpen(true)} adminName={admin.name} />
-        <main className="min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="admin-surface min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
