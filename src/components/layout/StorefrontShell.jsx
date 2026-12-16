@@ -13,6 +13,7 @@ import Navbar from "@/components/layout/Navbar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import FloatingWhatsApp from "@/components/common/FloatingWhatsApp";
 import ScrollToTop from "@/components/common/ScrollToTop";
+import StorefrontNotice from "@/components/common/StorefrontNotice";
 import PageTransition from "@/components/common/PageTransition";
 
 const reducedMotion =
@@ -44,6 +45,7 @@ export default function StorefrontShell({ children }) {
                   <Toaster position="top-right" />
                   <ScrollToTop />
                   <PageTransition />
+                  <StorefrontNotice />
                   <Navbar />
                   <main className="flex-1 flex flex-col">{children}</main>
                   <Footer />

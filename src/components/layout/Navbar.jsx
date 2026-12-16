@@ -16,6 +16,7 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
+import SearchBox from "@/components/layout/SearchBox";
 import CartDrawer from "@/components/cart/CartDrawer";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -31,7 +32,6 @@ export default function Navbar() {
   const { categories, status: categoriesStatus } = useCategories();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const mobileMenuTriggerRef = useRef(null);
@@ -174,15 +174,6 @@ export default function Navbar() {
     setMobileMenuOpen((prev) => !prev);
     setCategoryOpen(false);
     setSearchOpen(false);
-  };
-
-  const submitSearch = (event) => {
-    event.preventDefault();
-    const query = searchQuery.trim();
-    if (!query) return;
-    setSearchOpen(false);
-    setSearchQuery("");
-    router.push(`/products?search=${encodeURIComponent(query)}`);
   };
 
   return (
@@ -494,33 +485,13 @@ export default function Navbar() {
           SEARCH PANEL
       ========================================================= */}
         <div
-          className={`overflow-hidden border-b border-[#E5D8C8] bg-[#F5EBDD] transition-all duration-300 ${
-            searchOpen ? "max-h-24 opacity-100" : "max-h-0 opacity-0"
+          className={`border-b border-[#E5D8C8] bg-[#F5EBDD] transition-all duration-300 ${
+            searchOpen
+              ? "max-h-24 overflow-visible opacity-100"
+              : "max-h-0 overflow-hidden opacity-0"
           }`}
         >
-          <form
-            onSubmit={submitSearch}
-            className="mx-auto flex max-w-[900px] items-center gap-3 px-5 py-4"
-          >
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A8B7E]" />
-
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search jewellery, costumes, cosmetics and more..."
-                className="h-12 w-full rounded-control border border-[#D9C9B8] bg-[#FCF8F2] pl-11 pr-4 font-sans text-sm text-[#21130D] outline-none placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="h-12 rounded-action bg-[#21130D] px-6 font-sans text-[11px] font-semibold tracking-[0.14em] text-[#F5EBDD] transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
-            >
-              SEARCH
-            </button>
-          </form>
+          {searchOpen && <SearchBox onClose={() => setSearchOpen(false)} />}
         </div>
       </header>
       <AnimatePresence>

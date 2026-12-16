@@ -93,6 +93,7 @@ export default function PageTransition() {
       {active && !reduceMotion && (
         <motion.div
           key="page-transition"
+          data-sparkle-cover
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, pointerEvents: "none" }}

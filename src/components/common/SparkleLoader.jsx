@@ -99,6 +99,7 @@ export default function SparkleLoader({
 
   return (
     <div
+      data-sparkle-cover
       className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[#FBF8F2]/65 p-4 backdrop-blur-xl ${
         delayed ? "sgs-sparkle-delayed" : ""
       } ${className}`}
