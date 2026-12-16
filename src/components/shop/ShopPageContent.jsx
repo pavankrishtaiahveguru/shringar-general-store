@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpDown, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
+import SparkleLoader from "@/components/common/SparkleLoader";
 import ProductCard from "@/components/product/ProductCard";
 import CategoryEmptyState from "@/components/category/CategoryEmptyState";
 import FilterDrawer from "@/components/shop/FilterDrawer";
@@ -612,16 +613,12 @@ export default function ShopPageContent({ scope = null }) {
                 </button>
               </div>
             ) : loadingMore ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex items-center justify-center gap-3 py-8 font-sans text-xs text-[#6B5A4E]"
-              >
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="h-5 w-5 animate-spin text-[#C99524]"
+              <div className="flex justify-center py-8">
+                <SparkleLoader
+                  size="small"
+                  showText
+                  text="Discovering more products..."
                 />
-                Discovering more products...
               </div>
             ) : hasMore ? (
               <div

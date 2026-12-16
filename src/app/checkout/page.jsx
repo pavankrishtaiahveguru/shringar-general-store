@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import SparkleLoader from "@/components/common/SparkleLoader";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -1127,9 +1128,7 @@ export default function CheckoutPage() {
     (authStatus !== "authenticated" && !guestReady)
   ) {
     return (
-      <main className="min-h-[60dvh] bg-[#FCF8F2] p-8 text-center">
-        Checking your account...
-      </main>
+      <SparkleLoader fullScreen showText text="Checking your account..." />
     );
   }
 
@@ -1155,17 +1154,11 @@ export default function CheckoutPage() {
 
   if (directProductLoading) {
     return (
-      <main
-        className="min-h-[60dvh] bg-[#FCF8F2] px-5 py-16 text-center"
-        aria-live="polite"
-      >
-        <h1 className="font-heading text-4xl text-[#21130D]">
-          Loading product details
-        </h1>
-        <p className="mx-auto mt-4 max-w-lg text-sm text-[#6B5A4E]">
-          Verifying the selected product, variant, price, and availability.
-        </p>
-      </main>
+      <SparkleLoader
+        fullScreen
+        showText
+        text="Verifying product, price and availability..."
+      />
     );
   }
 
@@ -1330,9 +1323,12 @@ export default function CheckoutPage() {
                 )}
 
                 {addressesLoading && !isGuest && (
-                  <p className="mb-4 text-sm text-[#6B5A4E]" aria-live="polite">
-                    Loading your saved addresses...
-                  </p>
+                  <SparkleLoader
+                    size="small"
+                    showText
+                    text="Loading your saved addresses..."
+                    className="mb-4"
+                  />
                 )}
                 {addressLoadError && !isGuest && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-[#E7C8C2] bg-[#FBF0EE] p-3 text-sm text-[#A65346]">

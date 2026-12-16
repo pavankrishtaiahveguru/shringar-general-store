@@ -2,15 +2,14 @@
 
 import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import SparkleLoader from "@/components/common/SparkleLoader";
 import OrderConfirmationContent from "@/components/checkout/OrderConfirmationContent";
 
 export default function OrderConfirmationByIdPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-dvh bg-[#FCF8F2] p-10 text-center">
-          Loading confirmation...
-        </main>
+        <SparkleLoader fullScreen showText text="Loading confirmation..." />
       }
     >
       <OrderConfirmationByIdContent />

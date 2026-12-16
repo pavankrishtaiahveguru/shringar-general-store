@@ -224,3 +224,25 @@ button,
 a {
   cursor: pointer;
 }
+
+/* SparkleLoader */
+@keyframes sgs-sparkle-spin { to { transform: rotate(360deg); } }
+@keyframes sgs-sparkle-main { 0%,100% { transform: scale(0.94); opacity: 0.88; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes sgs-sparkle-small { 0%,100% { transform: scale(0.6); opacity: 0.25; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes sgs-sparkle-glow { 0%,100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+.sgs-sparkle-spin, .sgs-sparkle-main, .sgs-sparkle-glow, .sgs-sparkle-small { transform-box: fill-box; transform-origin: center; }
+.sgs-sparkle-spin { animation: sgs-sparkle-spin 2.4s linear infinite; }
+.sgs-sparkle-main { animation: sgs-sparkle-main 2.4s ease-in-out infinite; }
+.sgs-sparkle-glow { animation: sgs-sparkle-glow 2.4s ease-in-out infinite; }
+.sgs-sparkle-small { animation: sgs-sparkle-small 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sgs-sparkle-spin, .sgs-sparkle-main, .sgs-sparkle-glow, .sgs-sparkle-small { animation: none !important; }
+  .sgs-sparkle-small { opacity: 0.8; }
+}
+
+/* Fades in after 200ms so very fast navigations never flash the loader */
+@keyframes sgs-sparkle-reveal { from { opacity: 0; } to { opacity: 1; } }
+.sgs-sparkle-delayed { opacity: 0; animation: sgs-sparkle-reveal 0.25s ease-out 0.2s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .sgs-sparkle-delayed { animation: sgs-sparkle-reveal 0.01ms linear 0.2s forwards !important; }
+}
