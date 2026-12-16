@@ -242,7 +242,13 @@ a {
 
 /* Fades in after 200ms so very fast navigations never flash the loader */
 @keyframes sgs-sparkle-reveal { from { opacity: 0; } to { opacity: 1; } }
-.sgs-sparkle-delayed { opacity: 0; animation: sgs-sparkle-reveal 0.25s ease-out 0.2s forwards; }
+.sgs-sparkle-delayed { opacity: 0; animation: sgs-sparkle-reveal 0.15s ease-in-out 0.2s forwards; }
 @media (prefers-reduced-motion: reduce) {
   .sgs-sparkle-delayed { animation: sgs-sparkle-reveal 0.01ms linear 0.2s forwards !important; }
+}
+
+/* One full-screen loader at a time: while the navigation cover is up, a route
+   fallback beneath it stays hidden so glass layers never stack. */
+body:has([data-sparkle-cover="transition"]) [data-sparkle-cover="route"] {
+  visibility: hidden;
 }

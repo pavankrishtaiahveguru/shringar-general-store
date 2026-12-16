@@ -10,10 +10,8 @@ const STAR = "M0 -1 C0.08 -0.3 0.3 -0.08 1 0 C0.3 0.08 0.08 0.3 0 1 C-0.08 0.3 -
 
 export default function SparkleLoader({
   size = "medium",
-  fullScreen = false,
   showText = false,
   text = "Loading...",
-  delayed = false,
   className = "",
 }) {
   const uid = useId().replace(/:/g, "");
@@ -27,9 +25,7 @@ export default function SparkleLoader({
       role="status"
       aria-live="polite"
       aria-label={text}
-      className={`inline-flex flex-col items-center justify-center ${s.gap} ${
-        fullScreen ? "" : className
-      }`}
+      className={`inline-flex flex-col items-center justify-center ${s.gap} ${className}`}
     >
       <svg
         viewBox="-50 -50 100 100"
@@ -95,16 +91,5 @@ export default function SparkleLoader({
     </div>
   );
 
-  if (!fullScreen) return loader;
-
-  return (
-    <div
-      data-sparkle-cover
-      className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[#FBF8F2]/65 p-4 backdrop-blur-xl ${
-        delayed ? "sgs-sparkle-delayed" : ""
-      } ${className}`}
-    >
-      {loader}
-    </div>
-  );
+  return loader;
 }

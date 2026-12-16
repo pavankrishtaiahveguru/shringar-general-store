@@ -2,14 +2,14 @@
 
 import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import SparkleLoader from "@/components/common/SparkleLoader";
+import FullScreenLoader from "@/components/common/FullScreenLoader";
 import OrderConfirmationContent from "@/components/checkout/OrderConfirmationContent";
 
 export default function OrderConfirmationByIdPage() {
   return (
     <Suspense
       fallback={
-        <SparkleLoader fullScreen showText text="Loading confirmation..." />
+        <FullScreenLoader delayed text="Loading confirmation..." />
       }
     >
       <OrderConfirmationByIdContent />

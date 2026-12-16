@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import FullScreenLoader from "@/components/common/FullScreenLoader";
 import SparkleLoader from "@/components/common/SparkleLoader";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -1128,7 +1129,7 @@ export default function CheckoutPage() {
     (authStatus !== "authenticated" && !guestReady)
   ) {
     return (
-      <SparkleLoader fullScreen showText text="Checking your account..." />
+      <FullScreenLoader text="Checking your account..." />
     );
   }
 
@@ -1154,11 +1155,7 @@ export default function CheckoutPage() {
 
   if (directProductLoading) {
     return (
-      <SparkleLoader
-        fullScreen
-        showText
-        text="Verifying product, price and availability..."
-      />
+      <FullScreenLoader text="Verifying product, price and availability..." />
     );
   }
 
@@ -1747,6 +1744,7 @@ export default function CheckoutPage() {
                             fill
                             sizes="56px"
                             unoptimized
+                            loading={index === 0 ? "eager" : "lazy"}
                             className="object-cover"
                           />
                         </div>

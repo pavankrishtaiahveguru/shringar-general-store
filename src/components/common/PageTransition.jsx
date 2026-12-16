@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import SparkleLoader from "@/components/common/SparkleLoader";
+import FullScreenLoader from "@/components/common/FullScreenLoader";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 // Timeline (total 500ms when the route is ready within the hold):
@@ -25,6 +25,8 @@ function internalTarget(anchor) {
   return url.pathname;
 }
 
+const MotionCover = motion.create(FullScreenLoader);
+
 export default function PageTransition() {
   const pathname = usePathname();
   const reduceMotion = useReducedMotionPreference();
@@ -37,7 +39,6 @@ export default function PageTransition() {
   }, [pathname]);
 
   const arrived = nav !== null && pathname !== nav.from;
-  if (nav && minDone && arrived) setNav(null);
 
   const navId = nav?.id;
   const navFrom = nav?.from;
@@ -78,6 +79,28 @@ export default function PageTransition() {
     };
   }, [reduceMotion]);
 
+  // Release the cover once the route has committed and the minimum hold is
+  // over. If a route-level loader (loading.jsx fallback) is already mounted
+  // for the new page, keep the cover until it unmounts, so the two never
+  // stack or flash and the user sees one continuous loader.
+  useEffect(() => {
+    if (!(nav && minDone && arrived)) return undefined;
+    const routeLoader = '[data-sparkle-cover="route"]';
+    if (!document.querySelector(routeLoader)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNav(null);
+      return undefined;
+    }
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(routeLoader)) {
+        observer.disconnect();
+        setNav(null);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [nav, minDone, arrived]);
+
   useEffect(() => {
     if (!active) return undefined;
     const hold = setTimeout(() => setMinDone(true), MIN_COVER_MS);
@@ -91,17 +114,14 @@ export default function PageTransition() {
   return (
     <AnimatePresence>
       {active && !reduceMotion && (
-        <motion.div
+        <MotionCover
           key="page-transition"
-          data-sparkle-cover
+          variant="transition"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, pointerEvents: "none" }}
           transition={{ duration: FADE_SECONDS, ease: "easeInOut" }}
-          className="fixed inset-0 z-[110] flex items-center justify-center bg-[#FBF8F2]/85 backdrop-blur-xl"
-        >
-          <SparkleLoader size="large" showText text="Loading..." />
-        </motion.div>
+        />
       )}
     </AnimatePresence>
   );

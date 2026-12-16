@@ -1,13 +1,13 @@
 "use client";
 
 import { Suspense } from "react";
-import SparkleLoader from "@/components/common/SparkleLoader";
+import FullScreenLoader from "@/components/common/FullScreenLoader";
 import { useSearchParams } from "next/navigation";
 import OrderConfirmationContent from "@/components/checkout/OrderConfirmationContent";
 
 export default function OrderConfirmationPage() {
   return (
-    <Suspense fallback={<SparkleLoader fullScreen showText text="Loading confirmation..." />}>
+    <Suspense fallback={<FullScreenLoader delayed text="Loading confirmation..." />}>
       <LegacyOrderConfirmationContent />
     </Suspense>
   );

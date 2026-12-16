@@ -1,5 +1,5 @@
-import SparkleLoader from "@/components/common/SparkleLoader";
+import FullScreenLoader from "@/components/common/FullScreenLoader";
 
 export default function Loading() {
-  return <SparkleLoader fullScreen delayed text="Loading Shringar General Store" />;
+  return <FullScreenLoader delayed />;
 }
