@@ -30,3 +30,18 @@ export async function uploadProductImages(productId, files) {
     body: formData,
   });
 }
+
+export async function uploadVariantImage(productId, variantId, file) {
+  const formData = new FormData();
+  formData.append("image", file);
+  return apiRequest(`admin/products/${productId}/variants/${variantId}/image`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function removeVariantImage(productId, variantId) {
+  return apiRequest(`admin/products/${productId}/variants/${variantId}/image`, {
+    method: "DELETE",
+  });
+}

@@ -13,10 +13,23 @@ import SaveProgress from "@/components/admin/common/SaveProgress";
 import AdminTable, { AdminSearch, StatusBadge } from "@/components/admin/common/AdminTable";
 import { Field, Input, Select, Textarea } from "@/components/admin/common/AdminFormControls";
 import { ApiError, apiRequest } from "@/lib/apiClient";
+import VariantImageField from "@/components/admin/common/VariantImageField";
+import VariantStockStatus from "@/components/product/VariantStockStatus";
 import {
   createLocalImagePreview,
+  removeVariantImage,
   uploadProductImages,
+  uploadVariantImage,
 } from "@/lib/admin/imageUpload";
+import {
+  removeRowImage,
+  restorePendingImages,
+  rowPreviewUrl,
+  rowStockItem,
+  selectRowImage,
+  syncVariantImages,
+  variantImageState,
+} from "@/lib/admin/variantRows";
 import { getProductBadge } from "@/utils/productBadge";
 
 const emptyProduct = {
@@ -55,6 +68,10 @@ function toVariantFormRow(variant, index, productPrice) {
     sku: variant.sku || "",
     price: String(variant.price ?? productPrice ?? ""),
     stock: String(variant.stock ?? 0),
+    savedStock: variant.id ? Number(variant.stock ?? 0) : undefined,
+    reservedStock: Number(variant.reserved_stock ?? 0),
+    lowStockThreshold: variant.low_stock_threshold,
+    ...variantImageState(variant),
     active: variant.active !== false,
     sourcePrice: variant.price ?? null,
     originalBasePrice: Number(productPrice ?? 0),
@@ -143,6 +160,9 @@ function toVariantPayload(row, displayOrder) {
     sku: row.sku.trim() || null,
     price: inheritsProductPrice ? null : Number(row.price),
     stock: Number(row.stock),
+    ...(row.id && row.savedStock !== undefined
+      ? { previous_stock: row.savedStock }
+      : {}),
     active: row.active,
     display_order: displayOrder,
   };
@@ -336,7 +356,37 @@ export default function ProductsPage() {
     return matchesSearch && matchesCategory && matchesStatus;
   }), [items, search, categoryFilter, statusFilter]);
 
+  const variantPreviewsRef = useRef(new Set());
+  const releaseVariantPreviews = () => {
+    for (const url of variantPreviewsRef.current) URL.revokeObjectURL(url);
+    variantPreviewsRef.current.clear();
+  };
+  useEffect(() => releaseVariantPreviews, []);
+
+  const selectVariantImage = (rowKey, file) => {
+    let previewUrl;
+    try {
+      previewUrl = createLocalImagePreview(file);
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
+    variantPreviewsRef.current.add(previewUrl);
+    setForm((current) => ({
+      ...current,
+      variants: selectRowImage(current.variants, rowKey, file, previewUrl),
+    }));
+  };
+
+  const clearVariantImage = (rowKey) => {
+    setForm((current) => ({
+      ...current,
+      variants: removeRowImage(current.variants, rowKey),
+    }));
+  };
+
   const openAdd = () => {
+    releaseVariantPreviews();
     replaceSelectedImages([]);
     setUploadStatus("");
     setVariantErrors({});
@@ -351,6 +401,7 @@ export default function ProductsPage() {
   };
 
   const openEdit = (item) => {
+    releaseVariantPreviews();
     replaceSelectedImages([]);
     setUploadStatus("");
     const formItem = { ...item };
@@ -387,6 +438,7 @@ export default function ProductsPage() {
     if (savingRef.current || isSaving || isRemovingImage) return;
     setModal(null);
     replaceSelectedImages([]);
+    releaseVariantPreviews();
     setUploadStatus("");
   };
 
@@ -404,6 +456,7 @@ export default function ProductsPage() {
           sku: "",
           price: "",
           stock: "0",
+          ...variantImageState(),
           active: true,
           sourcePrice: null,
           originalBasePrice: Number(current.price || 0),
@@ -565,6 +618,20 @@ export default function ProductsPage() {
         { method: modal === "edit" ? "PUT" : "POST", body: payload },
       );
       let product = response.data.product;
+      const savedVariants = product.variants || [];
+      if (form.variants.some((row) => row.imageFile || row.imageRemoved)) {
+        setUploadStatus("Saving variant images...");
+      }
+      const variantImages = await syncVariantImages({
+        productId: product.id,
+        rows: form.variants,
+        savedVariants,
+        upload: uploadVariantImage,
+        remove: removeVariantImage,
+      });
+      product = variantImages.product ?? product;
+
+      let productImageError = null;
       if (selectedImages.length) {
         try {
           setUploadStatus("Uploading product images...");
@@ -574,37 +641,43 @@ export default function ProductsPage() {
           );
           product = imageResponse.data.product;
         } catch (error) {
-          setItems((current) =>
-            modal === "edit"
-              ? current.map((item) => item.id === product.id ? product : item)
-              : [...current, product],
-          );
-          setForm((current) => ({
-            ...current,
-            id: product.id,
-            images: product.images || [],
-            variants: (product.variants || [])
-              .filter((variant) => variant.active !== false)
-              .map((variant, index) =>
-                toVariantFormRow(variant, index, product.price),
-              ),
-          }));
-          setModal("edit");
-          toast.error(
-            `Product saved, but its images could not be uploaded. ${getErrorMessage(
-              error,
-              "Edit the product and try again.",
-            )}`,
-          );
-          return;
+          productImageError = error;
         }
       }
+
       setItems((current) =>
         modal === "edit"
           ? current.map((item) => item.id === product.id ? product : item)
           : [...current, product],
       );
+
+      if (productImageError || variantImages.failed.length) {
+        if (!productImageError) replaceSelectedImages([]);
+        setForm((current) => ({
+          ...current,
+          id: product.id,
+          images: product.images || [],
+          variants: restorePendingImages(
+            (product.variants || [])
+              .filter((variant) => variant.active !== false)
+              .map((variant, index) =>
+                toVariantFormRow(variant, index, product.price),
+              ),
+            variantImages.failed,
+          ),
+        }));
+        setModal("edit");
+        const failure = productImageError ?? variantImages.failed[0].error;
+        toast.error(
+          `Product saved, but some images could not be saved. ${getErrorMessage(
+            failure,
+            "Save the product again to retry.",
+          )}`,
+        );
+        return;
+      }
       replaceSelectedImages([]);
+      releaseVariantPreviews();
       toast.success(modal === "edit" ? "Product updated successfully." : "Product created successfully.");
       setModal(null);
     } catch (error) {
@@ -1018,9 +1091,17 @@ export default function ProductsPage() {
                         className="border-t border-[#E5D8C8] pt-4"
                       >
                         <div className="mb-3 flex items-center justify-between gap-3">
-                          <p className="text-xs font-bold text-[#21130D]">
-                            Variant {index + 1}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <p className="text-xs font-bold text-[#21130D]">
+                              Variant {index + 1}
+                            </p>
+                            {rowStockItem(variant) && (
+                              <VariantStockStatus
+                                item={rowStockItem(variant)}
+                                audience="admin"
+                              />
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => removeVariantRow(variant.rowKey)}
@@ -1165,6 +1246,19 @@ export default function ProductsPage() {
                               </span>
                             )}
                           </Field>
+                        </div>
+                        <div className="mt-3">
+                          <VariantImageField
+                            label={`Image for variant ${index + 1}`}
+                            previewUrl={rowPreviewUrl(variant)}
+                            hasPendingFile={Boolean(variant.imageFile)}
+                            markedForRemoval={variant.imageRemoved}
+                            disabled={isSaving}
+                            onSelect={(file) =>
+                              selectVariantImage(variant.rowKey, file)
+                            }
+                            onRemove={() => clearVariantImage(variant.rowKey)}
+                          />
                         </div>
                       </div>
                     );

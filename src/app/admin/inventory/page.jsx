@@ -7,6 +7,7 @@ import AdminBreadcrumbs from "@/components/admin/layout/AdminBreadcrumbs";
 import AdminModal from "@/components/admin/common/AdminModal";
 import AdminTable, { AdminSearch, StatusBadge } from "@/components/admin/common/AdminTable";
 import { Field, Input, Select, Textarea } from "@/components/admin/common/AdminFormControls";
+import VariantStockStatus from "@/components/product/VariantStockStatus";
 import { ApiError, apiRequest } from "@/lib/apiClient";
 
 function getErrorMessage(error, fallback) {
@@ -192,6 +193,16 @@ export default function InventoryPage() {
                 Current stock: {getSelectedStock(adjusting, stockForm.variant_id)}
               </p>
             )}
+            {adjusting?.variants
+              ?.filter((variant) => variant.id === stockForm.variant_id)
+              .map((variant) => (
+                <VariantStockStatus
+                  key={variant.id}
+                  item={variant}
+                  audience="admin"
+                  className="sm:col-span-2"
+                />
+              ))}
             <Field label="Reason" className="sm:col-span-2"><Textarea value={stockForm.reason} onChange={(event) => setStockForm({ ...stockForm, reason: event.target.value })} /></Field>
           </div>
           <div className="mt-6 flex justify-end gap-3">

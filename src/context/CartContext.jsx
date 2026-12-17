@@ -354,6 +354,15 @@ export function CartProvider({ children }) {
     const productId = productSnapshot.id;
     const safeQuantity =
       Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 1;
+    const alreadyInCart =
+      cartStore
+        .getSnapshot()
+        .find(
+          (entry) => entry.productId === productId && entry.variant === variant,
+        )?.quantity ?? 0;
+    if (alreadyInCart + safeQuantity > productSnapshot.stock) {
+      return false;
+    }
 
     cartStore.setSnapshot((currentEntries) => {
       const existingIndex = currentEntries.findIndex(

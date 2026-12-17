@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   FiArrowLeft,
@@ -16,33 +16,38 @@ import { useWishlist } from "@/context/WishlistContext";
 import ProductImageGallery from "@/components/product/ProductImageGallery";
 import RelatedProducts from "@/components/product/RelatedProducts";
 import ProductStockBadge from "@/components/product/ProductStockBadge";
+import VariantSelector from "@/components/product/VariantSelector";
+import VariantStockStatus from "@/components/product/VariantStockStatus";
 import {
   getAvailableStock,
   getStockStatus,
 } from "@/utils/productAvailability";
 import { getDisplayableProductSku } from "@/utils/productSku";
-
-function getVariantValue(variant) {
-  return typeof variant === "string"
-    ? variant
-    : variant?.size ?? variant?.variant_name ?? null;
-}
+import {
+  clampQuantity,
+  findSelectedVariant,
+  getVariantValue,
+} from "@/utils/variantSelection";
 
 export default function ProductDetails({ product }) {
   const router = useRouter();
-  const [selectedVariant, setSelectedVariant] = useState(
-    getVariantValue(product.variants?.[0]),
+  const [selectedVariantId, setSelectedVariantId] = useState(
+    product.variants?.[0]?.id ?? null,
   );
   const [buyNowQuantity, setBuyNowQuantity] = useState(1);
   const [buyNowPending, setBuyNowPending] = useState(false);
-  const { addToCart, validateBuyNowSelection } = useCart();
+  const [addPending, setAddPending] = useState(false);
+  const { addToCart, cartItems, validateBuyNowSelection } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const isWishlisted = isInWishlist(product.id);
-  const sku = getDisplayableProductSku(product.sku);
   const hasVariants = product.variants?.length > 0;
-  const selectedVariantDetails = product.variants?.find(
-    (variant) => getVariantValue(variant) === selectedVariant,
+  const selectedVariantDetails = findSelectedVariant(
+    product.variants,
+    selectedVariantId,
   );
+  const selectedVariant = getVariantValue(selectedVariantDetails);
+  const sku =
+    selectedVariantDetails?.sku || getDisplayableProductSku(product.sku);
   const availableStock = hasVariants
     ? selectedVariantDetails?.active === false
       ? 0
@@ -60,6 +65,31 @@ export default function ProductDetails({ product }) {
     selectedVariantDetails?.original_price ??
     selectedVariantDetails?.originalPrice ??
     product.originalPrice;
+
+  const inCartQuantity = (cartItems ?? [])
+    .filter(
+      (item) =>
+        item.id === product.id &&
+        (item.variantId || null) === (selectedVariantDetails?.id || null),
+    )
+    .reduce((total, item) => total + item.quantity, 0);
+
+  // Stock can change while the page is open; re-read it when the tab returns.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [router]);
+
+  const handleSelectVariant = (variantId) => {
+    const variant = findSelectedVariant(product.variants, variantId);
+    setSelectedVariantId(variantId);
+    setBuyNowQuantity((quantity) =>
+      clampQuantity(quantity, getAvailableStock(variant)),
+    );
+  };
 
   const formatPrice = (price) => {
     return `₹${price.toLocaleString("en-IN")}`;
@@ -83,8 +113,28 @@ export default function ProductDetails({ product }) {
     }
   };
 
-  const handleAddToCart = () => {
-    if (!canPurchase) return;
+  const handleAddToCart = async () => {
+    if (!canPurchase || addPending) return;
+    if (inCartQuantity >= availableStock) {
+      toast.error(
+        `Only ${availableStock} available, and your cart already has them.`,
+      );
+      return;
+    }
+    if (hasVariants) {
+      setAddPending(true);
+      const validation = await validateBuyNowSelection(
+        product,
+        selectedVariantDetails.id,
+        inCartQuantity + 1,
+      );
+      setAddPending(false);
+      if (!validation.valid) {
+        toast.error(validation.message);
+        router.refresh();
+        return;
+      }
+    }
     if (!addToCart(product, 1, selectedVariant)) {
       toast.error("This product is currently unavailable.");
       return;
@@ -125,6 +175,7 @@ export default function ProductDetails({ product }) {
       );
       if (!validation.valid) {
         toast.error(validation.message);
+        router.refresh();
         return;
       }
 
@@ -240,7 +291,9 @@ export default function ProductDetails({ product }) {
                   {formatPrice(Number(displayPrice))}
                 </span>
 
-                {stockStatus && <ProductStockBadge status={stockStatus} />}
+                {!hasVariants && stockStatus && (
+                  <ProductStockBadge status={stockStatus} />
+                )}
               </div>
 
               {displayOriginalPrice && (
@@ -258,10 +311,17 @@ export default function ProductDetails({ product }) {
               )}
             </div>
 
-            {stockStatus === "out_of_stock" && (
-              <p className="mt-2 font-sans text-xs text-[#A6423B]">
-                This product is currently unavailable.
-              </p>
+            {hasVariants ? (
+              <VariantStockStatus
+                item={selectedVariantDetails}
+                className="mt-2"
+              />
+            ) : (
+              stockStatus === "out_of_stock" && (
+                <p className="mt-2 font-sans text-xs text-[#A6423B]">
+                  This product is currently unavailable.
+                </p>
+              )
             )}
 
             {/* Divider */}
@@ -282,27 +342,11 @@ export default function ProductDetails({ product }) {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.map((variant) => {
-                    const variantValue = getVariantValue(variant);
-
-                    return (
-                      <button
-                        key={variantValue}
-                        type="button"
-                        onClick={() => setSelectedVariant(variantValue)}
-                        aria-pressed={selectedVariant === variantValue}
-                        className={`min-w-12 rounded-action border px-3.5 py-2 font-sans text-xs transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] ${
-                          selectedVariant === variantValue
-                            ? "border-[#C99524] bg-[#F5EBDD] text-[#21130D]"
-                            : "border-[#E5D8C8] bg-white text-[#21130D] hover:border-[#C99524] hover:text-[#C99524]"
-                        }`}
-                      >
-                        {variantValue}
-                      </button>
-                    );
-                  })}
-                </div>
+                <VariantSelector
+                  variants={product.variants}
+                  selectedId={selectedVariantDetails?.id}
+                  onSelect={handleSelectVariant}
+                />
               </div>
             )}
 
@@ -317,12 +361,18 @@ export default function ProductDetails({ product }) {
                 id="buy-now-quantity"
                 type="number"
                 min="1"
+                max={Math.max(availableStock, 1)}
                 step="1"
                 value={buyNowQuantity}
                 onChange={(event) =>
-                  setBuyNowQuantity(Number(event.target.value))
+                  // Leave the field empty while it is being retyped.
+                  setBuyNowQuantity(
+                    event.target.value === ""
+                      ? ""
+                      : clampQuantity(event.target.value, availableStock),
+                  )
                 }
-                disabled={buyNowPending}
+                disabled={buyNowPending || !canPurchase}
                 className="h-10 w-20 rounded-control border border-[#D9C9B8] bg-[#FCF8F2] px-3 text-center font-sans text-sm font-semibold text-[#21130D] disabled:opacity-60"
               />
             </div>
@@ -332,7 +382,7 @@ export default function ProductDetails({ product }) {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={!canPurchase}
+                disabled={!canPurchase || addPending}
                 className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#21130D] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >
                 <FiShoppingBag className="h-5 w-5 sm:h-4 sm:w-4" />
