@@ -19,9 +19,7 @@ function getErrorMessage(error, fallback) {
 }
 
 const blank = {
-  title: "",
   reel_url: "",
-  category: "",
   position: 1,
   active: true,
 };
@@ -65,7 +63,7 @@ export default function ReelsPage() {
     () =>
       items
         .filter((item) =>
-          `${item.title || ""} ${item.reel_url || ""}`
+          item.reel_url || ""
             .toLowerCase()
             .includes(search.toLowerCase()),
         )
@@ -97,10 +95,6 @@ export default function ReelsPage() {
   const submit = async (event) => {
     event.preventDefault();
     if (isSaving) return;
-    if (!form.title?.trim()) {
-      toast.error("Title is required.");
-      return;
-    }
     if (!/^https?:\/\/(www\.)?instagram\.com\/(?:reel|reels)\//i.test(form.reel_url || "")) {
       toast.error("Enter a valid Instagram Reel URL.");
       return;
@@ -111,9 +105,7 @@ export default function ReelsPage() {
     }
 
     const payload = new FormData();
-    payload.append("title", form.title.trim());
     payload.append("reel_url", form.reel_url.trim());
-    payload.append("category", form.category || "");
     payload.append("position", String(form.position || 1));
     payload.append("active", String(Boolean(form.active)));
     if (thumbnailFile) payload.append("thumbnail", thumbnailFile);
@@ -202,20 +194,18 @@ export default function ReelsPage() {
       <div className="mt-6 border border-[#E5D8C8] bg-[#FCF8F2]">
         <div className="border-b border-[#E5D8C8] p-4"><AdminSearch value={search} onChange={setSearch} placeholder="Search reels..." /></div>
         {isLoading ? <p className="px-4 py-12 text-center text-sm text-[#6B5A4E]">Loading reels...</p> : (
-          <AdminTable columns={["Title","URL","Category","Position","Status","Actions"]} emptyTitle="No reels available" rows={filtered.map((item) => (
+          <AdminTable columns={["URL","Position","Status","Actions"]} emptyTitle="No reels available" rows={filtered.map((item) => (
             <tr key={item.id} className="border-b border-[#E5D8C8]">
-              <td className="px-4 py-4"><p className="font-heading">{item.title}</p></td>
               <td className="max-w-64 px-4 py-4"><p className="truncate text-xs">{item.reel_url}</p></td>
-              <td className="px-4 py-4 text-xs">{item.category || "-"}</td>
               <td className="px-4 py-4 text-sm">{item.position}</td>
               <td className="px-4 py-4"><StatusBadge status={item.active ? "Active" : "Inactive"} /></td>
               <td className="px-4 py-4"><div className="flex gap-1">
-                <button type="button" onClick={() => setPreview(item)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label={`Preview ${item.title}`}><FiEye /></button>
+                <button type="button" onClick={() => setPreview(item)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label={`Preview reel ${item.position}`}><FiEye /></button>
                 <button type="button" onClick={() => move(item,-1)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label="Move up"><FiArrowUp /></button>
                 <button type="button" onClick={() => move(item,1)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label="Move down"><FiArrowDown /></button>
-                <button type="button" onClick={() => startEdit(item)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label={`Edit ${item.title}`}><FiEdit2 /></button>
+                <button type="button" onClick={() => startEdit(item)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8]" aria-label={`Edit reel ${item.position}`}><FiEdit2 /></button>
                 <button type="button" onClick={() => toggleActive(item)} className="flex h-9 items-center border border-[#E5D8C8] px-3 text-xs">{item.active ? "DEACTIVATE" : "ACTIVATE"}</button>
-                <button type="button" onClick={() => setDeleteId(item.id)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8] hover:text-[#A65346]" aria-label={`Delete ${item.title}`}><FiTrash2 /></button>
+                <button type="button" onClick={() => setDeleteId(item.id)} className="flex h-9 w-9 items-center justify-center border border-[#E5D8C8] hover:text-[#A65346]" aria-label={`Delete reel ${item.position}`}><FiTrash2 /></button>
               </div></td>
             </tr>
           ))} />
@@ -224,9 +214,7 @@ export default function ReelsPage() {
       <AdminModal open={modal} title={form.id ? "Edit Reel" : "Add Reel"} onClose={closeModal}>
         <form onSubmit={submit} className="p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Title" required><Input required value={form.title || ""} onChange={(event) => setForm({ ...form, title: event.target.value })} /></Field>
-            <Field label="Category"><Input value={form.category || ""} onChange={(event) => setForm({ ...form, category: event.target.value })} /></Field>
-            <Field label="Instagram Reel URL" required className="sm:col-span-2"><Input required value={form.reel_url || ""} onChange={(event) => setForm({ ...form, reel_url: event.target.value })} placeholder="https://www.instagram.com/reel/..." /></Field>
+                        <Field label="Instagram Reel URL" required className="sm:col-span-2"><Input required value={form.reel_url || ""} onChange={(event) => setForm({ ...form, reel_url: event.target.value })} placeholder="https://www.instagram.com/reel/..." /></Field>
             <Field label="Thumbnail (JPG/JPEG/PNG/WebP)" className="sm:col-span-2">
               <Input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setThumbnailFile(file); setThumbnailPreview(URL.createObjectURL(file)); }} />
               {thumbnailPreview && <div className="relative mt-3 aspect-[9/16] max-w-48 overflow-hidden"><Image src={thumbnailPreview} alt="Reel thumbnail preview" fill unoptimized sizes="192px" className="object-cover" /></div>}
@@ -238,7 +226,7 @@ export default function ReelsPage() {
         </form>
       </AdminModal>
       <AdminModal open={Boolean(preview)} title="Instagram Reel Preview" onClose={() => setPreview(null)} size="max-w-md">
-        <div className="p-5 sm:p-6">{preview && <div className="relative mx-auto aspect-[9/16] max-w-[280px] overflow-hidden bg-[#21130D] p-5 text-center text-[#FCF8F2]">{preview.thumbnail && <Image src={preview.thumbnail} alt="" fill unoptimized sizes="280px" className="object-cover" />}<div className="absolute inset-0 bg-[#21130D]/65" /><div className="relative"><p className="mt-16 text-[9px] font-bold tracking-[0.22em] text-[#E7B83E]">INSTAGRAM REEL</p><p className="mt-4 font-heading text-2xl">{preview.title}</p><a href={preview.reel_url} target="_blank" rel="noreferrer" className="mt-8 inline-block border border-[#E7B83E] px-4 py-3 text-xs font-bold">OPEN ON INSTAGRAM</a></div></div>}</div>
+        <div className="p-5 sm:p-6">{preview && <div className="relative mx-auto aspect-[9/16] max-w-[280px] overflow-hidden bg-[#21130D] p-5 text-center text-[#FCF8F2]">{preview.thumbnail && <Image src={preview.thumbnail} alt="" fill unoptimized sizes="280px" className="object-cover" />}<div className="absolute inset-0 bg-[#21130D]/65" /><div className="relative"><p className="mt-16 text-[9px] font-bold tracking-[0.22em] text-[#E7B83E]">INSTAGRAM REEL</p><a href={preview.reel_url} target="_blank" rel="noreferrer" className="mt-8 inline-block border border-[#E7B83E] px-4 py-3 text-xs font-bold">OPEN ON INSTAGRAM</a></div></div>}</div>
       </AdminModal>
       <ConfirmDialog open={Boolean(deleteId)} title="Delete reel?" onCancel={() => setDeleteId(null)} onConfirm={remove} />
     </div>

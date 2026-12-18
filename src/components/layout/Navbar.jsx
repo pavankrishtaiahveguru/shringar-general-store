@@ -213,11 +213,7 @@ export default function Navbar() {
           MAIN NAVBAR
       ========================================================= */}
         <div
-          className={`border-b transition-[background-color,backdrop-filter,border-color,box-shadow] duration-300 motion-reduce:transition-none ${
-            isScrolled
-              ? "border-[#E5D8C8]/70 bg-[rgba(252,248,242,0.82)] shadow-[0_4px_18px_rgba(33,19,13,0.08)] backdrop-blur-xl backdrop-saturate-150"
-              : "border-[#E5D8C8] bg-[#FCF8F2]"
-          }`}
+          className="sgs-nav-glass border-b border-white/[0.18] bg-[rgba(251,248,242,0.10)] backdrop-blur-[20px] backdrop-saturate-[1.6]"
         >
           <div className="mx-auto flex h-[82px] max-w-[1600px] items-center px-5 sm:px-8 lg:px-12">
             {/* =====================================================

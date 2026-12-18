@@ -252,3 +252,8 @@ a {
 body:has([data-sparkle-cover="transition"]) [data-sparkle-cover="route"] {
   visibility: hidden;
 }
+
+/* Top navbar glass: ~10% ivory tint. Solid fallback only where backdrop-filter is unsupported. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sgs-nav-glass { background-color: rgba(252, 248, 242, 0.95); }
+}

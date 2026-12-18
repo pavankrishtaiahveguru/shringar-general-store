@@ -9,7 +9,8 @@ import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import { FiArrowRight, FiPlay } from "react-icons/fi";
 import { apiRequest } from "@/lib/apiClient";
 
-const instagramProfileUrl = "https://www.instagram.com/shringar.1989/";
+const instagramProfileUrl =
+  "https://www.instagram.com/shringar.general_store.kmr?utm_source=qr&cnvx=MW04YzZxdm5tNm5s";
 
 function getInstagramEmbedUrl(reelUrl) {
   const cleanUrl = reelUrl.replace(/\/$/, "");
@@ -116,7 +117,7 @@ export default function InstagramReels() {
                   {playingReel === reel.id ? (
                     <iframe
                       src={getInstagramEmbedUrl(reel.reelUrl)}
-                      title={reel.title}
+                      title="Instagram Reel"
                       className="h-full w-full border-0"
                       allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
                       allowFullScreen
@@ -126,7 +127,7 @@ export default function InstagramReels() {
                     <button
                       type="button"
                       onClick={() => setPlayingReel(reel.id)}
-                      aria-label={`Play Instagram Reel: ${reel.title}`}
+                      aria-label="Play Instagram Reel"
                       className="group relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#21130D] px-5 py-8 text-center text-[#FCF8F2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#E7B83E]"
                     >
                       {reel.thumbnail && (
@@ -148,10 +149,7 @@ export default function InstagramReels() {
                         <span className="font-sans text-[9px] font-bold tracking-[0.28em] text-[#E7B83E]">
                           INSTAGRAM REEL
                         </span>
-                        <span className="mt-3 font-heading text-2xl leading-tight text-[#FCF8F2]">
-                          {reel.title}
-                        </span>
-                        <span className="mt-7 flex h-12 w-12 items-center justify-center rounded-full border border-[#E7B83E] text-[#E7B83E] transition-colors duration-300 group-hover:bg-[#C99524] group-hover:text-[#21130D]">
+                        <span className="mt-6 flex h-12 w-12 items-center justify-center rounded-full border border-[#E7B83E] text-[#E7B83E] transition-colors duration-300 group-hover:bg-[#C99524] group-hover:text-[#21130D]">
                           <FiPlay className="ml-0.5 h-5 w-5" />
                         </span>
                       </span>
@@ -168,7 +166,7 @@ export default function InstagramReels() {
             href={instagramProfileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex min-h-11 w-fit items-center gap-3 border border-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:bg-[#C99524] sm:px-6 sm:text-[10px]"
+            className="group inline-flex min-h-11 w-fit items-center gap-3 rounded-xl border border-[#C99524] px-5 font-sans text-[9px] font-bold tracking-[0.16em] text-[#21130D] transition-colors duration-300 hover:bg-[#C99524] sm:px-6 sm:text-[10px]"
           >
             <FaInstagram className="h-4 w-4 text-[#C99524] transition-colors duration-300 group-hover:text-[#21130D]" />
             FOLLOW US ON INSTAGRAM

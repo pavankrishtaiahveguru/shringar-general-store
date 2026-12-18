@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { FiExternalLink, FiMapPin, FiNavigation } from "react-icons/fi";
+import { FiExternalLink, FiNavigation } from "react-icons/fi";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
 const GOOGLE_MAPS_SEARCH_URL =
@@ -83,12 +83,13 @@ export default function OurStore({ store }) {
                 />
 
                 {/* Location Icon */}
-                <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#21130D] text-[#E7B83E] sm:h-10 sm:w-10">
-                  <FiMapPin
-                    className="h-4 w-4 sm:h-[18px] sm:w-[18px]"
-                    aria-hidden="true"
-                  />
-                </div>
+                <Image
+                  src="/images/google-maps-pin.png"
+                  alt="Google Maps location"
+                  width={40}
+                  height={40}
+                  className="relative z-10 h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10"
+                />
 
                 {/* Store Information */}
                 <div className="relative z-10 min-w-0 flex-1">
