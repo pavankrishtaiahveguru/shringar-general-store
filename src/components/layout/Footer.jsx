@@ -165,7 +165,7 @@ export default function Footer() {
                     className="group inline-flex items-center gap-2 font-sans text-sm text-[#C9B9AA] transition-colors hover:text-[#F5EBDD]"
                   >
                     <span className="h-px w-0 bg-[#C99524] transition-all duration-300 group-hover:w-4" />
-                    {category.name}
+                    <span className="type-name">{category.name}</span>
                   </ScrollLink>
                 </li>
               ))}

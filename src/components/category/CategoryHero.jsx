@@ -81,7 +81,7 @@ export default function CategoryHero({ category, banners = [] }) {
           <p className="mb-5 font-sans text-[9px] font-bold tracking-[0.3em] text-[#D9B76A] sm:text-[10px]">
             {category.eyebrow || "THE SHRINGAR COLLECTION"}
           </p>
-          <h1 className="max-w-3xl font-product font-medium text-[clamp(2.75rem,9vw,6rem)] leading-[0.92] tracking-[-0.04em]">
+          <h1 className="max-w-3xl [overflow-wrap:anywhere] font-product font-medium text-[clamp(2.75rem,9vw,6rem)] leading-[0.92] tracking-[-0.04em]">
             {category.name}
           </h1>
           <p className="mt-6 max-w-xl font-sans text-sm leading-7 text-[#F5EBDD]/75 sm:text-base">

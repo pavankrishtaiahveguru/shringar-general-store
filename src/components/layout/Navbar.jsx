@@ -343,7 +343,7 @@ export default function Navbar() {
                         href={`/category/${category.slug}`}
                         className="group flex items-center justify-between px-4 py-3 font-sans text-[12px] font-medium text-[#6B5A4E] transition-colors hover:bg-[#F5EBDD] hover:text-[#21130D]"
                       >
-                        <span>{category.name}</span>
+                        <span className="type-name text-[14px]">{category.name}</span>
 
                         <span className="translate-x-[-4px] text-[#C99524] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100">
                           →
@@ -567,7 +567,7 @@ export default function Navbar() {
                         onClick={closeMobileMenu}
                         className="group flex items-center justify-between border-b border-[#E5D8C8]/60 py-3.5 font-sans text-[13px] font-medium text-[#6B5A4E] transition-colors hover:text-[#C99524]"
                       >
-                        <span>{category.name}</span>
+                        <span className="type-name text-[14px]">{category.name}</span>
                         <span className="text-[#C99524] transition-transform duration-300 group-hover:translate-x-1">
                           →
                         </span>

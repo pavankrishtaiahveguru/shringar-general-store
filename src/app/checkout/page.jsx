@@ -1662,7 +1662,7 @@ export default function CheckoutPage() {
                             className="flex items-start justify-between gap-4 py-4"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold">{itemName}</p>
+                              <p className="type-name">{itemName}</p>
                               {variantName && (
                                 <p className="mt-1 text-xs text-[#6B5A4E]">
                                   Variant: {variantName}
@@ -1751,7 +1751,7 @@ export default function CheckoutPage() {
                       )}
                       <span className="min-w-0 text-[#6B5A4E]">
                         <span className="block">
-                          {itemName}
+                          <span className="type-name">{itemName}</span>
                           {variantName ? ` · ${variantName}` : ""}
                           {" "}× {cartItem.quantity}
                         </span>

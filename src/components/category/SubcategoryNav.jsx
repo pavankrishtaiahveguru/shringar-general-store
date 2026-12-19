@@ -108,7 +108,7 @@ export default function SubcategoryNav({
                   )}
                 </span>
                 <span
-                  className={`font-product font-semibold text-sm leading-tight tracking-[0.02em] transition-colors duration-300 sm:text-base lg:text-lg ${
+                  className={`type-name text-sm transition-colors duration-300 sm:text-base lg:text-lg ${
                     isSelected ? "text-[#A87916]" : "text-[#21130D]"
                   }`}
                 >

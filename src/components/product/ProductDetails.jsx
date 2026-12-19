@@ -267,7 +267,7 @@ export default function ProductDetails({ product }) {
             </p>
 
             {/* Product Name */}
-            <h1 className="mt-3 max-w-2xl font-product font-semibold text-4xl leading-[0.95] tracking-[-0.02em] text-[#21130D] sm:text-5xl lg:text-[52px]">
+            <h1 className="mt-3 max-w-2xl type-name text-3xl text-[#21130D] sm:text-4xl lg:text-[44px]">
               {product.name}
             </h1>
 

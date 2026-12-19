@@ -202,7 +202,7 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
                       className="flex items-start justify-between gap-4 py-3 text-sm"
                     >
                       <div>
-                        <p className="font-semibold">{item.product_name}</p>
+                        <p className="type-name">{item.product_name}</p>
                         {item.variant_name && (
                           <p className="mt-1 text-xs text-[#6B5A4E]">
                             {item.variant_name}

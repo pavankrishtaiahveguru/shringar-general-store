@@ -173,7 +173,7 @@ export default function WishlistPage() {
                     </p>
 
                     <Link href={product.href}>
-                      <h2 className="mt-2 font-heading text-xl leading-tight text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-2xl">
+                      <h2 className="mt-2 type-name text-lg text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-xl">
                         {product.name}
                       </h2>
                     </Link>

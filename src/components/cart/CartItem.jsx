@@ -66,7 +66,7 @@ export default function CartItem({ item }) {
               </p>
 
               <Link href={item.href}>
-                <h3 className="mt-1 line-clamp-2 font-product font-semibold text-lg leading-tight text-[#21130D] transition-colors hover:text-[#C99524]">
+                <h3 className="mt-1 line-clamp-2 type-name text-base text-[#21130D] transition-colors hover:text-[#C99524]">
                   {item.name}
                 </h3>
               </Link>

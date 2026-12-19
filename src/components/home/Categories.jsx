@@ -54,7 +54,7 @@ function CategoryCard({ category, shouldReduceMotion }) {
         </div>
 
         <div className="mt-3 flex h-[52px] items-center justify-center px-1 text-center sm:mt-4 sm:h-[58px]">
-          <h3 className="line-clamp-2 w-full font-product font-semibold text-[clamp(0.8rem,3.8vw,1.35rem)] leading-[1.2] tracking-[0.08em] text-[#21130D] uppercase sm:text-xl lg:text-[1.35rem]">
+          <h3 className="line-clamp-2 w-full type-name text-[clamp(0.9rem,3.9vw,1.3rem)] text-[#21130D] sm:text-lg lg:text-xl">
             {category.name}
           </h3>
         </div>

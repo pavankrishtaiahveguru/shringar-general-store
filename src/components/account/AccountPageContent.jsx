@@ -1580,7 +1580,7 @@ function AccountDashboardContent() {
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="break-words font-sans text-sm font-medium text-[#21130D]">
+                        <p className="type-name text-base text-[#21130D]">
                           {item.product_name}
                         </p>
                         {item.variant_name && (

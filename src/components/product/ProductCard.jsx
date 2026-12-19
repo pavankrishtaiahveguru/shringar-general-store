@@ -146,7 +146,7 @@ function ProductCard({
           {product.category.toUpperCase()}
         </p>
         <Link href={productHref}>
-          <h3 className="mt-2 font-product font-semibold text-lg leading-tight text-[#21130D] transition-colors group-hover:text-[#C99524] sm:text-2xl">
+          <h3 className="mt-2 type-name text-base text-[#21130D] transition-colors group-hover:text-[#C99524] sm:text-xl">
             {product.name}
           </h3>
         </Link>

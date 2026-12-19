@@ -211,7 +211,7 @@ export default function SearchBox({ onClose }) {
                           )}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-sans text-sm font-semibold text-[#21130D]">
+                          <span className="block truncate type-name text-sm text-[#21130D]">
                             {product.name}
                           </span>
                           {product.sku && (

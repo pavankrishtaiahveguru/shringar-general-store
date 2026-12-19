@@ -25,8 +25,8 @@
   --border: #e5d8c8;
 
   /* Typography */
-  --font-heading: var(--font-bodoni-moda);
-  --font-product: var(--font-cormorant-garamond);
+  /* Admin keeps this; the storefront overrides it below. */
+  --type-display: var(--font-bodoni-moda);
   --font-body: var(--font-manrope);
 }
 
@@ -54,8 +54,8 @@
   --color-border: var(--border);
 
   --font-sans: var(--font-manrope);
-  --font-heading: var(--font-bodoni-moda);
-  --font-product: var(--font-cormorant-garamond);
+  --font-heading: var(--type-display);
+  --font-product: var(--type-display);
 }
 
 @theme {
@@ -212,7 +212,45 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: var(--font-heading);
+  font-family: var(--type-display);
+}
+
+/* Storefront typography: a soft, rounded serif for headings and for category,
+   subcategory and product names. Body text, buttons and forms stay sans. */
+.customer-storefront {
+  --type-display: var(--font-fraunces);
+}
+
+.customer-storefront :is(h1, h2, h3, h4, h5, h6, .font-heading, .font-product, .type-name) {
+  font-variation-settings: "SOFT" 100, "WONK" 0, "opsz" 24;
+}
+
+/* Small labels marked font-sans stay sans, even when they are headings. */
+.customer-storefront :is(h1, h2, h3, h4, h5, h6).font-sans {
+  font-family: var(--font-body);
+}
+
+/* The tight tracking and leading were drawn for a narrower serif. */
+.customer-storefront :is(h1, h2, .font-heading, .font-product):not(.font-sans)[class*="tracking-[-"] {
+  letter-spacing: -0.01em;
+}
+
+.customer-storefront :is(h1, h2):not(.font-sans):is(.leading-none, [class*="leading-[0."]) {
+  line-height: 1.08;
+}
+
+@layer base {
+  .customer-storefront :is(h1, h2, h3, h4, h5, h6, .font-heading, .font-product) {
+    font-weight: 500;
+  }
+}
+
+/* Category, subcategory and product names. Size and colour stay with the caller. */
+@utility type-name {
+  font-family: var(--type-display);
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 button,

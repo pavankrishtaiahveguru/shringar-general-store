@@ -221,7 +221,7 @@ export default function CartPage() {
                             </p>
 
                             <Link href={item.href}>
-                              <h2 className="mt-2 font-heading text-2xl leading-tight text-[#21130D] transition-colors hover:text-[#C99524] sm:text-3xl">
+                              <h2 className="mt-2 type-name text-xl text-[#21130D] transition-colors hover:text-[#C99524] sm:text-2xl">
                                 {item.name}
                               </h2>
                             </Link>
