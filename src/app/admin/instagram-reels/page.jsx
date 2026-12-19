@@ -10,12 +10,23 @@ import ConfirmDialog from "@/components/admin/common/ConfirmDialog";
 import AdminTable, { AdminSearch, StatusBadge } from "@/components/admin/common/AdminTable";
 import { Field, Input, Toggle } from "@/components/admin/common/AdminFormControls";
 import { ApiError, apiRequest } from "@/lib/apiClient";
+import { getReelPageUrl } from "@/lib/reelUrls";
 
 function getErrorMessage(error, fallback) {
   if (error instanceof ApiError && error.status >= 400 && error.status < 600 && error.status !== 500) {
     return error.message;
   }
   return fallback;
+}
+
+const MAX_VIDEO_MB = 25;
+const VIDEO_TYPES = { ".mp4": "video/mp4", ".webm": "video/webm" };
+
+function getVideoFileError(file) {
+  const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  if (VIDEO_TYPES[extension] !== file.type) return "Video must be an MP4 or WebM file.";
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) return `Video must not exceed ${MAX_VIDEO_MB} MB.`;
+  return null;
 }
 
 const blank = {
@@ -35,6 +46,8 @@ export default function ReelsPage() {
   const [form, setForm] = useState(blank);
   const [thumbnailFile, setThumbnailFile] = useState(null);
   const [thumbnailPreview, setThumbnailPreview] = useState("");
+  const [videoFile, setVideoFile] = useState(null);
+  const [videoPreview, setVideoPreview] = useState("");
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -59,6 +72,13 @@ export default function ReelsPage() {
     [thumbnailPreview],
   );
 
+  useEffect(
+    () => () => {
+      if (videoPreview) URL.revokeObjectURL(videoPreview);
+    },
+    [videoPreview],
+  );
+
   const filtered = useMemo(
     () =>
       items
@@ -76,12 +96,16 @@ export default function ReelsPage() {
     setModal(false);
     setThumbnailFile(null);
     setThumbnailPreview("");
+    setVideoFile(null);
+    setVideoPreview("");
   };
 
   const startAdd = () => {
     setForm({ ...blank, position: items.length + 1 });
     setThumbnailFile(null);
     setThumbnailPreview("");
+    setVideoFile(null);
+    setVideoPreview("");
     setModal(true);
   };
 
@@ -89,22 +113,30 @@ export default function ReelsPage() {
     setForm({ ...item });
     setThumbnailFile(null);
     setThumbnailPreview(item.thumbnail || "");
+    setVideoFile(null);
+    setVideoPreview("");
     setModal(true);
   };
 
   const submit = async (event) => {
     event.preventDefault();
     if (isSaving) return;
-    if (!/^https?:\/\/(www\.)?instagram\.com\/(?:reel|reels)\//i.test(form.reel_url || "")) {
+    const reelUrl = getReelPageUrl((form.reel_url || "").trim());
+    if (!reelUrl) {
       toast.error("Enter a valid Instagram Reel URL.");
+      return;
+    }
+    if (!form.id && !videoFile) {
+      toast.error("Upload the reel video.");
       return;
     }
 
     const payload = new FormData();
-    payload.append("reel_url", form.reel_url.trim());
+    payload.append("reel_url", reelUrl);
     payload.append("position", String(form.position || 1));
     payload.append("active", String(Boolean(form.active)));
     if (thumbnailFile) payload.append("thumbnail", thumbnailFile);
+    if (videoFile) payload.append("video", videoFile);
 
     setIsSaving(true);
     try {
@@ -184,15 +216,16 @@ export default function ReelsPage() {
     <div>
       <AdminBreadcrumbs title="Instagram Reels" />
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-[9px] font-bold tracking-[0.22em] text-[#C99524]">SOCIAL CONTENT</p><h1 className="mt-1 font-heading text-3xl sm:text-4xl">Instagram Reels</h1><p className="mt-2 text-sm text-[#6B5A4E]">Manage reel links, thumbnails and display order.</p></div>
+        <div><p className="text-[9px] font-bold tracking-[0.22em] text-[#C99524]">SOCIAL CONTENT</p><h1 className="mt-1 font-heading text-3xl sm:text-4xl">Instagram Reels</h1><p className="mt-2 text-sm text-[#6B5A4E]">Manage reel videos, links, thumbnails and display order.</p></div>
         <button type="button" onClick={startAdd} disabled={isLoading} className="flex min-h-11 items-center gap-2 bg-[#21130D] px-4 text-[10px] font-bold text-[#FCF8F2] disabled:opacity-50"><FiPlus /> ADD REEL</button>
       </div>
       <div className="mt-6 border border-[#E5D8C8] bg-[#FCF8F2]">
         <div className="border-b border-[#E5D8C8] p-4"><AdminSearch value={search} onChange={setSearch} placeholder="Search reels..." /></div>
         {isLoading ? <p className="px-4 py-12 text-center text-sm text-[#6B5A4E]">Loading reels...</p> : (
-          <AdminTable columns={["URL","Position","Status","Actions"]} emptyTitle="No reels available" rows={filtered.map((item) => (
+          <AdminTable columns={["URL","Video","Position","Status","Actions"]} emptyTitle="No reels available" rows={filtered.map((item) => (
             <tr key={item.id} className="border-b border-[#E5D8C8]">
               <td className="max-w-64 px-4 py-4"><p className="truncate text-xs">{item.reel_url}</p></td>
+              <td className="px-4 py-4 text-xs">{item.video_url ? "Uploaded" : <span className="text-[#A65346]">Missing</span>}</td>
               <td className="px-4 py-4 text-sm">{item.position}</td>
               <td className="px-4 py-4"><StatusBadge status={item.active ? "Active" : "Inactive"} /></td>
               <td className="px-4 py-4"><div className="flex gap-1">
@@ -211,9 +244,32 @@ export default function ReelsPage() {
         <form onSubmit={submit} className="p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Instagram Reel URL" required className="sm:col-span-2"><Input required value={form.reel_url || ""} onChange={(event) => setForm({ ...form, reel_url: event.target.value })} placeholder="https://www.instagram.com/reel/..." /></Field>
+            <Field label={`Reel Video (MP4 or WebM, up to ${MAX_VIDEO_MB} MB)`} required={!form.id} className="sm:col-span-2">
+              <Input type="file" required={!form.id && !videoFile} accept=".mp4,.webm,video/mp4,video/webm" onChange={(event) => {
+                const file = event.target.files?.[0];
+                const problem = file ? getVideoFileError(file) : null;
+                if (problem) {
+                  toast.error(problem);
+                  event.target.value = "";
+                }
+                const chosen = file && !problem ? file : null;
+                setVideoFile(chosen);
+                setVideoPreview(chosen ? URL.createObjectURL(chosen) : "");
+              }} />
+              <p className="mt-2 text-xs text-[#6B5A4E]">
+                {videoFile
+                  ? `Selected: ${videoFile.name} (${(videoFile.size / 1024 / 1024).toFixed(1)} MB)`
+                  : form.video_url
+                    ? `Current video: ${form.video_url.split("/").pop()}. Choose a file only to replace it.`
+                    : form.id
+                      ? "This reel has no video yet."
+                      : "Use a portrait (9:16) H.264 MP4."}
+              </p>
+              {(videoPreview || form.video_url) && <video src={videoPreview || form.video_url} muted controls playsInline preload="metadata" className="mt-3 aspect-[9/16] max-w-48 bg-[#21130D] object-cover" />}
+            </Field>
             <Field label="Thumbnail (optional - JPG/JPEG/PNG/WebP)" className="sm:col-span-2">
               <Input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setThumbnailFile(file); setThumbnailPreview(URL.createObjectURL(file)); }} />
-              <p className="mt-2 text-xs text-[#6B5A4E]">Leave empty to show the reel&apos;s own cover from Instagram.</p>
+              <p className="mt-2 text-xs text-[#6B5A4E]">Leave empty to use the video&apos;s first frame as the cover.</p>
               {thumbnailPreview && <div className="relative mt-3 aspect-[9/16] max-w-48 overflow-hidden"><Image src={thumbnailPreview} alt="Reel thumbnail preview" fill unoptimized sizes="192px" className="object-cover" /></div>}
             </Field>
             <Field label="Display Position"><Input type="number" min="1" value={form.position || 1} onChange={(event) => setForm({ ...form, position: Number(event.target.value) })} /></Field>
@@ -223,7 +279,7 @@ export default function ReelsPage() {
         </form>
       </AdminModal>
       <AdminModal open={Boolean(preview)} title="Instagram Reel Preview" onClose={() => setPreview(null)} size="max-w-md">
-        <div className="p-5 sm:p-6">{preview && <div className="relative mx-auto aspect-[9/16] max-w-[280px] overflow-hidden bg-[#21130D] p-5 text-center text-[#FCF8F2]">{preview.thumbnail && <Image src={preview.thumbnail} alt="" fill unoptimized sizes="280px" className="object-cover" />}<div className="absolute inset-0 bg-[#21130D]/65" /><div className="relative"><p className="mt-16 text-[9px] font-bold tracking-[0.22em] text-[#E7B83E]">INSTAGRAM REEL</p><a href={preview.reel_url} target="_blank" rel="noreferrer" className="mt-8 inline-block border border-[#E7B83E] px-4 py-3 text-xs font-bold">OPEN ON INSTAGRAM</a></div></div>}</div>
+        <div className="p-5 sm:p-6">{preview && <div className="relative mx-auto aspect-[9/16] max-w-[280px] overflow-hidden bg-[#21130D] p-5 text-center text-[#FCF8F2]">{preview.thumbnail && <Image src={preview.thumbnail} alt="" fill unoptimized sizes="280px" className="object-cover" />}{preview.video_url ? <video src={preview.video_url} poster={preview.thumbnail || undefined} controls muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-[#21130D]/65" />}<div className={preview.video_url ? "absolute inset-x-0 top-3" : "relative"}>{!preview.video_url && <p className="mt-16 text-[9px] font-bold tracking-[0.22em] text-[#E7B83E]">NO VIDEO UPLOADED</p>}<a href={preview.reel_url} target="_blank" rel="noreferrer" className={`inline-block border border-[#E7B83E] px-4 py-3 text-xs font-bold ${preview.video_url ? "bg-[#21130D]/70" : "mt-8"}`}>OPEN ON INSTAGRAM</a></div></div>}</div>
       </AdminModal>
       <ConfirmDialog open={Boolean(deleteId)} title="Delete reel?" onCancel={() => setDeleteId(null)} onConfirm={remove} />
     </div>

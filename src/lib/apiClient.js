@@ -4,7 +4,7 @@ const API_BASE_URL = (
     ? "https://sgs-backend-ebon.vercel.app/api"
     : "http://localhost:5050/api")
 ).replace(/\/+$/, "");
-const API_ORIGIN = (() => {
+export const API_ORIGIN = (() => {
   try {
     return new URL(API_BASE_URL).origin;
   } catch {
@@ -18,6 +18,7 @@ const MEDIA_FIELDS = new Set([
   "desktop_image",
   "mobile_image",
   "thumbnail",
+  "video_url",
 ]);
 
 if (!API_BASE_URL) {

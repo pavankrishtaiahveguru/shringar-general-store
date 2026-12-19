@@ -8,129 +8,20 @@ import {
   FiArrowUpRight,
   FiChevronLeft,
   FiChevronRight,
+  FiPause,
   FiPlay,
-  FiX,
+  FiVolume2,
+  FiVolumeX,
 } from "react-icons/fi";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
-import { apiRequest } from "@/lib/apiClient";
+import { API_ORIGIN, apiRequest } from "@/lib/apiClient";
+import { getPlayableVideoUrl, getReelPageUrl } from "@/lib/reelUrls";
 
 const instagramProfileUrl =
   "https://www.instagram.com/shringar.general_store.kmr?utm_source=qr&cnvx=MW04YzZxdm5tNm5s";
 
-/* Instagram embed geometry (px at its native width) used to crop the embed to the card. */
-const EMBED_W = 360;
-const EMBED_HEADER = 56;
-const EMBED_MEDIA_H = (EMBED_W * 16) / 9;
-const CARD_RATIO = 7 / 5;
-
-const INSTAGRAM_HOSTS = new Set(["instagram.com", "www.instagram.com"]);
-const REEL_PATH = /^\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,40})\/?$/i;
-
-/* Only https Instagram reel/post URLs are accepted; the ID is re-validated and
-   the embed URL is rebuilt from scratch so no user-supplied path or query is reused. */
-function getReelId(reelUrl) {
-  try {
-    const url = new URL(reelUrl);
-    if (url.protocol !== "https:" || !INSTAGRAM_HOSTS.has(url.hostname)) return null;
-    const match = url.pathname.match(REEL_PATH);
-    return match ? match[1] : null;
-  } catch {
-    return null;
-  }
-}
-
-function getEmbedUrl(reelUrl) {
-  const id = getReelId(reelUrl);
-  return id ? `https://www.instagram.com/reel/${id}/embed/` : null;
-}
-
-function getReelPageUrl(reelUrl) {
-  const id = getReelId(reelUrl);
-  return id ? `https://www.instagram.com/reel/${id}/` : null;
-}
-
-const PLAYER_LOAD_TIMEOUT_MS = 12000;
-
-/* Official Instagram embed, cropped to the card and playing inside it. The embed
-   is sandboxed without popup permissions, so nothing can navigate away from the site. */
-function InlinePlayer({ reel, cardWidth, onStop }) {
-  const embedUrl = getEmbedUrl(reel.reelUrl);
-  const pageUrl = getReelPageUrl(reel.reelUrl);
-  const [loaded, setLoaded] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
-  const [errored, setErrored] = useState(false);
-  const embedTop = EMBED_HEADER + (EMBED_MEDIA_H - EMBED_W * CARD_RATIO) / 2;
-
-  useEffect(() => {
-    if (!embedUrl || loaded) return undefined;
-    const timer = setTimeout(() => setTimedOut(true), PLAYER_LOAD_TIMEOUT_MS);
-    return () => clearTimeout(timer);
-  }, [embedUrl, loaded]);
-
-  const unavailable = !embedUrl || errored || (timedOut && !loaded);
-
-  return (
-    <div className="absolute inset-0 z-20 overflow-hidden bg-[#21130D]">
-      {!unavailable && cardWidth > 0 && (
-        <>
-          {!loaded && (
-            <p className="absolute inset-0 flex items-center justify-center font-sans text-xs tracking-[0.12em] text-[#FCF8F2]/80">
-              Loading reel...
-            </p>
-          )}
-          <iframe
-            src={embedUrl}
-            title="Instagram reel"
-            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            scrolling="no"
-            sandbox="allow-scripts allow-same-origin allow-presentation"
-            referrerPolicy="strict-origin-when-cross-origin"
-            onLoad={() => setLoaded(true)}
-            onError={() => setErrored(true)}
-            style={{
-              position: "absolute",
-              left: 0,
-              top: -embedTop,
-              width: EMBED_W,
-              height: EMBED_HEADER + EMBED_MEDIA_H + 120,
-              border: 0,
-              transformOrigin: "0 0",
-              transform: `scale(${cardWidth / EMBED_W})`,
-            }}
-          />
-        </>
-      )}
-      {unavailable && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#4A2E18] to-[#21130D] px-5 text-center">
-          <FaInstagram className="h-8 w-8 text-[#C99524]" aria-hidden="true" />
-          <p className="font-heading text-xl leading-tight text-[#FCF8F2]">
-            This reel can&apos;t be played here
-          </p>
-          {pageUrl && (
-            <a
-              href={pageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#C99524] px-4 py-2 font-sans text-[11px] font-semibold tracking-[0.08em] text-[#FCF8F2] transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
-            >
-              Open on Instagram
-              <FiArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          )}
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={onStop}
-        aria-label="Stop reel"
-        className="absolute left-2 top-2 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-[#21130D]/70 text-[#FCF8F2] backdrop-blur-sm transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
-      >
-        <FiX className="h-4 w-4" />
-      </button>
-    </div>
-  );
-}
+const controlButtonClass =
+  "flex h-9 w-9 items-center justify-center rounded-full bg-[#21130D]/70 text-[#FCF8F2] backdrop-blur-sm transition-colors hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]";
 
 const AUTOPLAY_MS = 4000;
 const SWIPE_THRESHOLD = 40;
@@ -194,25 +85,42 @@ function ReelCard({
   offset,
   total,
   animate,
-  cardWidth,
-  isPlaying,
+  muted,
+  setVideoRef,
   onSelect,
-  onPlay,
-  onStop,
+  onTogglePlay,
+  onToggleMute,
+  onVideoPlaying,
+  onVideoPaused,
   shouldBlockClick,
 }) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const isCenter = Math.abs(offset) < 0.5;
   const showImage = reel.thumbnail && !imageFailed;
-  const embedUrl = !showImage && !isPlaying && Math.abs(offset) <= 2.5 ? getEmbedUrl(reel.reelUrl) : null;
-  const embedTop =
-    EMBED_HEADER + (EMBED_MEDIA_H - EMBED_W * CARD_RATIO) / 2;
+  const videoUrl = videoFailed ? null : reel.videoUrl;
+  const pageUrl = reel.pageUrl;
+  /* Without a thumbnail the video's first frame is the cover, so every visible
+     card needs one; otherwise only the centre card and its neighbours do. */
+  const mountVideo = Boolean(videoUrl) && Math.abs(offset) <= (showImage ? 1.5 : 2.5);
 
-  const handleClick = (event) => {
+  const handleClick = () => {
     if (shouldBlockClick()) return;
-    if (isCenter) onPlay();
-    else onSelect();
+
+    if (!isCenter) {
+      onSelect();
+      return;
+    }
+
+    if (pageUrl) {
+      window.open(pageUrl, "_blank", "noopener,noreferrer");
+    } else if (videoUrl) {
+      onTogglePlay();
+    }
   };
+
+  const hasAction = !isCenter || Boolean(pageUrl || videoUrl);
 
   return (
     <div
@@ -223,7 +131,7 @@ function ReelCard({
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-b from-[#4A2E18] to-[#21130D]"
       />
-      {showImage ? (
+      {showImage && (
         <Image
           src={reel.thumbnail}
           alt=""
@@ -234,62 +142,102 @@ function ReelCard({
           onError={() => setImageFailed(true)}
           className="select-none object-cover"
         />
-      ) : (
-        embedUrl &&
-        cardWidth > 0 && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <iframe
-              src={embedUrl}
-              title=""
-              tabIndex={-1}
-              loading="lazy"
-              scrolling="no"
-              referrerPolicy="strict-origin-when-cross-origin"
-              style={{
-                position: "absolute",
-                left: 0,
-                top: -embedTop,
-                width: EMBED_W,
-                height: EMBED_HEADER + EMBED_MEDIA_H + 120,
-                border: 0,
-                transformOrigin: "0 0",
-                transform: `scale(${cardWidth / EMBED_W})`,
-              }}
-            />
-          </div>
-        )
       )}
-      {!isPlaying && (
-        <>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#21130D]/45 via-transparent to-transparent"
-          />
-          <FaInstagram
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-[#FCF8F2] drop-shadow"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-full border border-[#FCF8F2]/70 bg-[#21130D]/40 text-[#FCF8F2] backdrop-blur-sm transition-colors duration-300 group-hover:border-[#C99524] group-hover:bg-[#C99524] group-hover:text-[#21130D]"
-          >
-            <FiPlay className="ml-0.5 h-4 w-4" />
-          </span>
-        </>
-      )}
-      {isPlaying && (
-        <InlinePlayer reel={reel} cardWidth={cardWidth} onStop={onStop} />
-      )}
-      {/* Transparent button on top: the centre card starts inline playback. */}
-      {!isPlaying && (
-        <button
-          type="button"
-          aria-label={isCenter ? "Play this reel here" : "Bring this reel to the front"}
-          aria-hidden={Math.abs(offset) > 1.5 ? true : undefined}
-          tabIndex={isCenter ? 0 : -1}
-          onClick={handleClick}
-          className="absolute inset-0 z-10 block cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+      {mountVideo && (
+        <video
+          ref={setVideoRef}
+          /* #t makes iOS Safari paint a first frame when there is no poster. */
+          src={showImage ? videoUrl : `${videoUrl}#t=0.001`}
+          poster={showImage ? reel.thumbnail : undefined}
+          muted={muted}
+          loop
+          playsInline
+          disablePictureInPicture
+          preload={isCenter ? "auto" : "metadata"}
+          aria-hidden="true"
+          onPlaying={() => {
+            setIsPlaying(true);
+            onVideoPlaying();
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            onVideoPaused();
+          }}
+          onError={() => setVideoFailed(true)}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
         />
+      )}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#21130D]/45 via-transparent to-transparent"
+      />
+      {/* Click target: side cards come to the front, the centre card opens Instagram. */}
+      <button
+        type="button"
+        aria-label={
+          !isCenter
+            ? "Bring this reel to the front"
+            : pageUrl
+              ? "Open this reel on Instagram"
+              : !videoUrl
+                ? "Video unavailable"
+                : isPlaying
+                  ? "Pause reel"
+                  : "Play reel"
+        }
+        aria-hidden={Math.abs(offset) > 1.5 ? true : undefined}
+        tabIndex={isCenter ? 0 : -1}
+        onClick={handleClick}
+        className={`absolute inset-0 z-10 block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] ${
+          hasAction ? "cursor-pointer" : "cursor-default"
+        }`}
+      />
+      {isCenter && pageUrl ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5 rounded-full bg-[#21130D]/70 px-2.5 py-1.5 font-sans text-[10px] font-semibold tracking-[0.08em] text-[#FCF8F2] backdrop-blur-sm"
+        >
+          <FaInstagram className="h-3.5 w-3.5" />
+          Watch on Instagram
+        </span>
+      ) : (
+        <FaInstagram
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-[#FCF8F2] drop-shadow"
+        />
+      )}
+      {!isCenter && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-full border border-[#FCF8F2]/70 bg-[#21130D]/40 text-[#FCF8F2] backdrop-blur-sm transition-colors duration-300 group-hover:border-[#C99524] group-hover:bg-[#C99524] group-hover:text-[#21130D]"
+        >
+          <FiPlay className="ml-0.5 h-4 w-4" />
+        </span>
+      )}
+      {isCenter && !videoUrl && (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-5 text-center font-heading text-lg leading-tight text-[#FCF8F2]">
+          Video unavailable here
+        </p>
+      )}
+      {isCenter && videoUrl && (
+        <div className="absolute bottom-2.5 left-2.5 z-30 flex gap-2">
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? "Pause reel" : "Play reel"}
+            className={controlButtonClass}
+          >
+            {isPlaying ? <FiPause className="h-4 w-4" /> : <FiPlay className="ml-0.5 h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? "Unmute reel" : "Mute reel"}
+            className={controlButtonClass}
+          >
+            {muted ? <FiVolumeX className="h-4 w-4" /> : <FiVolume2 className="h-4 w-4" />}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -303,8 +251,10 @@ export default function InstagramReels() {
   const [isVisible, setIsVisible] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
-  const [cardWidth, setCardWidth] = useState(0);
   const [playingId, setPlayingId] = useState(null);
+  const [muted, setMuted] = useState(true);
+  const [userPausedId, setUserPausedId] = useState(null);
+  const videoRefs = useRef([]);
   const reduceMotion = useReducedMotionPreference();
   const sectionRef = useRef(null);
   const trackRef = useRef(null);
@@ -313,7 +263,11 @@ export default function InstagramReels() {
   const blockClickUntil = useRef(0);
   const lastWheel = useRef(0);
   const total = reels.length;
-  const isPlayingActive = playingId !== null && reels[active]?.id === playingId;
+  const activeId = reels[active]?.id ?? null;
+  const isPlayingActive = playingId !== null && activeId === playingId;
+  const isActivePausedByUser = userPausedId !== null && activeId === userPausedId;
+  /* Browsers without IntersectionObserver are treated as always in view. */
+  const inView = isVisible || typeof IntersectionObserver === "undefined";
 
   useEffect(() => {
     let alive = true;
@@ -322,8 +276,11 @@ export default function InstagramReels() {
         if (!alive) return;
         setReels(
           (response.data?.reels || []).map((reel) => ({
-            ...reel,
-            reelUrl: reel.reel_url,
+            id: reel.id,
+            thumbnail: reel.thumbnail || null,
+            /* The uploaded file. The Instagram page is never a video source. */
+            videoUrl: getPlayableVideoUrl(reel.video_url, API_ORIGIN),
+            pageUrl: getReelPageUrl(reel.reel_url),
           })),
         );
       })
@@ -335,15 +292,47 @@ export default function InstagramReels() {
     };
   }, []);
 
+  /* A newly centred reel starts muted and playing. */
+  const resetPlayback = useCallback(() => {
+    setPlayingId(null);
+    setUserPausedId(null);
+    setMuted(true);
+  }, []);
+
   const go = useCallback(
     (step) => {
       if (total > 1) {
-        setPlayingId(null);
+        resetPlayback();
         setActive((current) => (current + step + total) % total);
       }
     },
-    [total],
+    [total, resetPlayback],
   );
+
+  /* Only the centre video plays, and only while the section is on screen and the
+     tab is in front. The others are paused and rewound. */
+  useEffect(() => {
+    videoRefs.current.forEach((video, index) => {
+      if (!video) return;
+      if (index !== active) {
+        video.pause();
+        if (video.currentTime > 0.01) video.currentTime = 0;
+        return;
+      }
+      video.muted = muted;
+      if (inView && !isTabHidden && !isActivePausedByUser) {
+        /* Rejected when autoplay is blocked; the play button stays available. */
+        video.play()?.catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }, [active, muted, inView, isTabHidden, isActivePausedByUser, isDragging, reels]);
+
+  useEffect(() => {
+    const videos = videoRefs.current;
+    return () => videos.forEach((video) => video?.pause());
+  }, []);
 
   /* Autoplay only while the section is on screen and the tab is in front. */
   useEffect(() => {
@@ -364,12 +353,20 @@ export default function InstagramReels() {
   }, []);
 
   useEffect(() => {
-    if (total < 2 || reduceMotion || isPaused || isTabHidden || !isVisible || isPlayingActive) {
+    if (
+      total < 2 ||
+      reduceMotion ||
+      isPaused ||
+      isTabHidden ||
+      !isVisible ||
+      isPlayingActive ||
+      isActivePausedByUser
+    ) {
       return undefined;
     }
     const timer = setInterval(() => go(1), AUTOPLAY_MS);
     return () => clearInterval(timer);
-  }, [total, reduceMotion, isPaused, isTabHidden, isVisible, isPlayingActive, go, active]);
+  }, [total, reduceMotion, isPaused, isTabHidden, isVisible, isPlayingActive, isActivePausedByUser, go, active]);
 
   /* Trackpad / horizontal wheel scrolling moves the carousel one card at a time. */
   useEffect(() => {
@@ -389,13 +386,17 @@ export default function InstagramReels() {
     return () => node.removeEventListener("wheel", onWheel);
   }, [total, go]);
 
-  useEffect(() => {
-    const node = stageRef.current;
-    if (!node || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => setCardWidth(node.offsetWidth));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [total]);
+  const togglePlay = (id, index) => {
+    const video = videoRefs.current[index];
+    if (!video) return;
+    if (video.paused) {
+      setUserPausedId(null);
+      video.play()?.catch(() => {});
+    } else {
+      setUserPausedId(id);
+      video.pause();
+    }
+  };
 
   const getStepPx = () => stageRef.current?.offsetWidth || 300;
 
@@ -501,14 +502,20 @@ export default function InstagramReels() {
                 offset={getOffset(index, position, total)}
                 total={total}
                 animate={animate}
-                cardWidth={cardWidth}
-                isPlaying={isPlayingActive && index === active}
+                muted={muted}
+                setVideoRef={(node) => {
+                  videoRefs.current[index] = node;
+                }}
                 onSelect={() => {
-                  setPlayingId(null);
+                  resetPlayback();
                   setActive(index);
                 }}
-                onPlay={() => setPlayingId(reel.id)}
-                onStop={() => setPlayingId(null)}
+                onTogglePlay={() => togglePlay(reel.id, index)}
+                onToggleMute={() => setMuted((current) => !current)}
+                onVideoPlaying={() => setPlayingId(reel.id)}
+                onVideoPaused={() =>
+                  setPlayingId((current) => (current === reel.id ? null : current))
+                }
                 shouldBlockClick={() => Date.now() < blockClickUntil.current}
               />
             ))}
