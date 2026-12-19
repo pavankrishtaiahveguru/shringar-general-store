@@ -54,7 +54,7 @@ export default async function ProductsPage({ searchParams }) {
           <p className="mb-3 font-sans text-[10px] font-bold tracking-[0.3em] text-[#C99524]">
             {query ? "SEARCH RESULTS" : "THE SHRINGAR COLLECTION"}
           </p>
-          <h1 className="font-heading text-5xl leading-[0.95] tracking-[-0.03em] sm:text-6xl">
+          <h1 className="font-product font-medium text-5xl leading-[0.95] tracking-[-0.03em] sm:text-6xl">
             {query ? (
               <>
                 Results for <span className="italic text-[#C99524]">{query}</span>

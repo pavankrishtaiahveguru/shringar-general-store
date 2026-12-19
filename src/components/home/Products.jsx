@@ -145,7 +145,7 @@ export default function Products() {
               </span>
             </motion.div>
 
-            <h2 className="font-heading text-5xl leading-[0.95] tracking-[-0.03em] text-[#21130D] sm:text-6xl lg:text-7xl">
+            <h2 className="font-product font-medium text-5xl leading-[0.95] tracking-[-0.03em] text-[#21130D] sm:text-6xl lg:text-7xl">
               Favourites,
               <br />
               <motion.span
@@ -386,7 +386,7 @@ export default function Products() {
                     </p>
 
                     <Link href={product.href}>
-                      <h3 className="mt-2 font-heading text-xl leading-tight text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-2xl">
+                      <h3 className="mt-2 font-product font-semibold text-xl leading-tight text-[#21130D] transition-colors duration-300 group-hover:text-[#C99524] sm:text-2xl">
                         {product.name}
                       </h3>
                     </Link>

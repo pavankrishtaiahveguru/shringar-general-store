@@ -36,7 +36,7 @@ export default function SubcategoryNav({
             <p className="mb-2 font-sans text-[9px] font-bold tracking-[0.35em] text-[#C99524]">
               FIND YOUR STYLE
             </p>
-            <h2 className="font-heading text-3xl leading-tight tracking-[-0.03em] text-[#21130D] sm:text-4xl">
+            <h2 className="font-product font-medium text-3xl leading-tight tracking-[-0.03em] text-[#21130D] sm:text-4xl">
               Shop by collection
             </h2>
           </div>
@@ -108,7 +108,7 @@ export default function SubcategoryNav({
                   )}
                 </span>
                 <span
-                  className={`font-heading text-sm leading-tight tracking-[0.02em] transition-colors duration-300 sm:text-base lg:text-lg ${
+                  className={`font-product font-semibold text-sm leading-tight tracking-[0.02em] transition-colors duration-300 sm:text-base lg:text-lg ${
                     isSelected ? "text-[#A87916]" : "text-[#21130D]"
                   }`}
                 >

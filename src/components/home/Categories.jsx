@@ -54,7 +54,7 @@ function CategoryCard({ category, shouldReduceMotion }) {
         </div>
 
         <div className="mt-3 flex h-[52px] items-center justify-center px-1 text-center sm:mt-4 sm:h-[58px]">
-          <h3 className="line-clamp-2 w-full font-heading text-[clamp(0.8rem,3.8vw,1.35rem)] leading-[1.2] tracking-[0.08em] text-[#21130D] uppercase sm:text-xl lg:text-[1.35rem]">
+          <h3 className="line-clamp-2 w-full font-product font-semibold text-[clamp(0.8rem,3.8vw,1.35rem)] leading-[1.2] tracking-[0.08em] text-[#21130D] uppercase sm:text-xl lg:text-[1.35rem]">
             {category.name}
           </h3>
         </div>
@@ -80,7 +80,7 @@ export default function Categories() {
             <span className="h-px w-8 bg-[#C99524]" />
           </div>
 
-          <h2 className="font-heading text-[clamp(2rem,7.5vw,3.8rem)] leading-none tracking-[-0.03em] text-[#21130D]">
+          <h2 className="font-product font-medium text-[clamp(2rem,7.5vw,3.8rem)] leading-none tracking-[-0.03em] text-[#21130D]">
             Shop by <span className="italic text-[#C99524]">Category</span>
           </h2>
           <p className="mt-3 font-heading text-sm text-[#6B5A4E] sm:mt-4 sm:text-lg">Discover handpicked collections for you and your family.</p>

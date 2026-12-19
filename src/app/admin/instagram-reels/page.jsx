@@ -99,10 +99,6 @@ export default function ReelsPage() {
       toast.error("Enter a valid Instagram Reel URL.");
       return;
     }
-    if (!form.id && !thumbnailFile) {
-      toast.error("Thumbnail image is required.");
-      return;
-    }
 
     const payload = new FormData();
     payload.append("reel_url", form.reel_url.trim());
@@ -215,8 +211,9 @@ export default function ReelsPage() {
         <form onSubmit={submit} className="p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Instagram Reel URL" required className="sm:col-span-2"><Input required value={form.reel_url || ""} onChange={(event) => setForm({ ...form, reel_url: event.target.value })} placeholder="https://www.instagram.com/reel/..." /></Field>
-            <Field label="Thumbnail (JPG/JPEG/PNG/WebP)" className="sm:col-span-2">
+            <Field label="Thumbnail (optional - JPG/JPEG/PNG/WebP)" className="sm:col-span-2">
               <Input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setThumbnailFile(file); setThumbnailPreview(URL.createObjectURL(file)); }} />
+              <p className="mt-2 text-xs text-[#6B5A4E]">Leave empty to show the reel&apos;s own cover from Instagram.</p>
               {thumbnailPreview && <div className="relative mt-3 aspect-[9/16] max-w-48 overflow-hidden"><Image src={thumbnailPreview} alt="Reel thumbnail preview" fill unoptimized sizes="192px" className="object-cover" /></div>}
             </Field>
             <Field label="Display Position"><Input type="number" min="1" value={form.position || 1} onChange={(event) => setForm({ ...form, position: Number(event.target.value) })} /></Field>

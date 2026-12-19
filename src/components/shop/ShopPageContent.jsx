@@ -415,7 +415,7 @@ export default function ShopPageContent({ scope = null }) {
             </p>
             <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
               <div>
-                <h1 className="font-heading text-4xl leading-[0.95] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
+                <h1 className="font-product font-medium text-4xl leading-[0.95] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
                   Discover Our{" "}
                   <span className="italic text-[#C99524]">Collection</span>
                 </h1>

@@ -116,7 +116,7 @@ export default function RelatedProducts({ productId }) {
     <section className="border-t border-[#E5D8C8]">
       <div className="mx-auto max-w-[1300px] px-5 py-12 sm:px-8 sm:py-14 lg:px-10 lg:py-16">
         <div className="mb-8 sm:mb-10">
-          <h2 className="font-heading text-3xl tracking-[-0.02em] text-[#21130D] sm:text-4xl">
+          <h2 className="font-product font-medium text-3xl tracking-[-0.02em] text-[#21130D] sm:text-4xl">
             You May Also Like
           </h2>
           <p className="mt-2 font-sans text-sm text-[#6B5A4E]">

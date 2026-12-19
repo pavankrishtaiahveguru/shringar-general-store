@@ -19,7 +19,7 @@ export default function CategoryProducts({
                 ? selectedSubcategory.name.toUpperCase()
                 : "CURATED FOR YOU"}
             </p>
-            <h2 className="font-heading text-4xl leading-[0.95] tracking-[-0.03em] text-[#21130D] sm:text-5xl">
+            <h2 className="font-product font-medium text-4xl leading-[0.95] tracking-[-0.03em] text-[#21130D] sm:text-5xl">
               Explore the{" "}
               <span className="italic text-[#C99524]">Collection</span>
             </h2>
