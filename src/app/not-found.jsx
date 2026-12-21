@@ -55,7 +55,7 @@ export default function NotFound() {
 
           {/* Shop */}
           <Link
-            href="/category/imitation-jewellery"
+            href="/shop"
             className="inline-flex h-12 items-center justify-center gap-2 border border-[#C99524] px-7 font-sans text-[10px] font-bold tracking-[0.16em] text-[#21130D] transition-all duration-300 hover:bg-[#C99524]"
           >
             <FiShoppingBag className="h-4 w-4" />

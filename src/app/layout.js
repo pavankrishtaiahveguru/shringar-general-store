@@ -1,6 +1,7 @@
 import { Bodoni_Moda, Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 import StorefrontShell from "@/components/layout/StorefrontShell";
+import { apiRequest } from "@/lib/apiClient";
 
 const bodoniModa = Bodoni_Moda({
   variable: "--font-bodoni-moda",
@@ -25,11 +26,33 @@ const manrope = Manrope({
   weight: ["400", "500", "600", "700", "800"],
 });
 
-export const metadata = {
-  title: "Shringar General Store",
-  description:
-    "Shop imitation jewellery, baby cradles, fancy costumes, cosmetics, general store products, and glass bangles online.",
-};
+const SITE_TITLE = "Shringar General Store";
+const FALLBACK_DESCRIPTION =
+  "Shop the full Shringar General Store collection online.";
+
+function joinNames(names) {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+// The description lists whatever categories the store currently has. If the
+// API is unreachable (build time, outage) it falls back to a generic sentence,
+// so the layout never fails and no category names are hardcoded.
+export async function generateMetadata() {
+  let description = FALLBACK_DESCRIPTION;
+  try {
+    const response = await apiRequest("categories", {
+      next: { revalidate: 3600 },
+    });
+    const names = (response.data?.categories || [])
+      .map((category) => String(category?.name || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (names.length) description = `Shop ${joinNames(names)} online.`;
+  } catch {
+    // keep the generic description
+  }
+  return { title: SITE_TITLE, description };
+}
 
 export default function RootLayout({ children }) {
   return (

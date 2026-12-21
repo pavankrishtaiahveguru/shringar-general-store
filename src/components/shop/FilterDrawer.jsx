@@ -7,7 +7,11 @@ import useOverlayDialog from "@/hooks/useOverlayDialog";
 import {
   AVAILABILITY_OPTIONS,
   BADGE_OPTIONS,
+  clearNestedFilters,
   createDefaultFilters,
+  toggleCategoryFilter,
+  toggleNestedFilter,
+  toggleSubcategoryFilter,
 } from "@/lib/shopFilters";
 import PriceRangeFilter from "./PriceRangeFilter";
 
@@ -106,6 +110,7 @@ export default function FilterDrawer({
 
   const categories = facets?.categories || [];
   const subcategories = facets?.subcategories || [];
+  const nestedSubcategories = facets?.nestedSubcategories || [];
   const priceRange = facets?.priceRange || { min: 0, max: 0 };
   const badgeCounts = new Map(
     (facets?.badges || []).map((badge) => [badge.value, badge.count]),
@@ -236,38 +241,94 @@ export default function FilterDrawer({
                                       category.id,
                                     )}
                                     onChange={() =>
-                                      setDraft((current) => ({
-                                        ...current,
-                                        categoryIds: toggleValue(
-                                          current.categoryIds,
+                                      setDraft((current) =>
+                                        toggleCategoryFilter(
+                                          current,
                                           category.id,
+                                          facets,
                                         ),
-                                      }))
+                                      )
                                     }
                                     label={category.name}
                                     count={category.products_count}
                                   />
                                   {children.length > 0 && (
                                     <div className="ml-6 border-l border-[#EDE2D5] pl-3">
-                                      {children.map((subcategory) => (
-                                        <FilterCheckbox
-                                          key={subcategory.id}
-                                          checked={draft.subcategoryIds.includes(
+                                      {children.map((subcategory) => {
+                                        const styles = nestedSubcategories.filter(
+                                          (item) =>
+                                            item.subcategory_id ===
                                             subcategory.id,
-                                          )}
-                                          onChange={() =>
-                                            setDraft((current) => ({
-                                              ...current,
-                                              subcategoryIds: toggleValue(
-                                                current.subcategoryIds,
-                                                subcategory.id,
-                                              ),
-                                            }))
-                                          }
-                                          label={subcategory.name}
-                                          count={subcategory.products_count}
-                                        />
-                                      ))}
+                                        );
+                                        const selected =
+                                          draft.subcategoryIds.includes(
+                                            subcategory.id,
+                                          );
+                                        return (
+                                          <div key={subcategory.id}>
+                                            <FilterCheckbox
+                                              checked={selected}
+                                              onChange={() =>
+                                                setDraft((current) =>
+                                                  toggleSubcategoryFilter(
+                                                    current,
+                                                    subcategory.id,
+                                                    facets,
+                                                  ),
+                                                )
+                                              }
+                                              label={subcategory.name}
+                                              count={subcategory.products_count}
+                                            />
+                                            {selected && styles.length > 0 && (
+                                              <div
+                                                role="group"
+                                                aria-label={`${subcategory.name} styles`}
+                                                className="ml-6 border-l border-[#EDE2D5] pl-3"
+                                              >
+                                                {styles.map((style) => (
+                                                  <FilterCheckbox
+                                                    key={style.id}
+                                                    checked={draft.nestedSubcategoryIds.includes(
+                                                      style.id,
+                                                    )}
+                                                    onChange={() =>
+                                                      setDraft((current) =>
+                                                        toggleNestedFilter(
+                                                          current,
+                                                          style.id,
+                                                          facets,
+                                                        ),
+                                                      )
+                                                    }
+                                                    label={style.name}
+                                                    count={style.products_count}
+                                                  />
+                                                ))}
+                                                {styles.some((style) =>
+                                                  draft.nestedSubcategoryIds.includes(
+                                                    style.id,
+                                                  ),
+                                                ) && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setDraft((current) =>
+                                                        clearNestedFilters(
+                                                          current,
+                                                        ),
+                                                      )
+                                                    }
+                                                    className="py-1 font-sans text-[11px] text-[#6B5A4E] underline decoration-[#9A8B7E] underline-offset-4 transition-colors hover:text-[#21130D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C99524]/40"
+                                                  >
+                                                    Clear styles
+                                                  </button>
+                                                )}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   )}
                                 </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
 import SparkleLoader from "@/components/common/SparkleLoader";
@@ -18,10 +19,13 @@ import {
   PAGE_SIZE,
   SORT_OPTIONS,
   buildProductsPath,
+  buildShopQueryString,
   countActiveFilters,
   createDefaultFilters,
   getFiltersKey,
   normalizeFilters,
+  parseShopSearchParams,
+  sanitizeFilters,
 } from "@/lib/shopFilters";
 
 function getProductImage(product) {
@@ -106,6 +110,9 @@ function normalizeFacets(data) {
     },
     categories: Array.isArray(data?.categories) ? data.categories : [],
     subcategories: Array.isArray(data?.subcategories) ? data.subcategories : [],
+    nestedSubcategories: Array.isArray(data?.nestedSubcategories)
+      ? data.nestedSubcategories
+      : [],
     availability: data?.availability || {},
     badges: Array.isArray(data?.badges) ? data.badges : [],
   };
@@ -122,8 +129,21 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
     : categoryId
       ? "category"
       : "shop";
-  const [appliedFilters, setAppliedFilters] = useState(createDefaultFilters);
-  const [sort, setSort] = useState(DEFAULT_SORT);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // On the global Shop page the URL is the single source of truth for the
+  // applied filters and the sort order. Scoped category pages keep local state
+  // because their own URL carries the subcategory/nested selection.
+  const searchKey = searchParams.toString();
+  const urlState = useMemo(
+    () => parseShopSearchParams(new URLSearchParams(searchKey)),
+    [searchKey],
+  );
+  const [localFilters, setLocalFilters] = useState(createDefaultFilters);
+  const [localSort, setLocalSort] = useState(DEFAULT_SORT);
+  const appliedFilters = isScoped ? localFilters : urlState.filters;
+  const sort = isScoped ? localSort : urlState.sort;
   const [products, setProducts] = useState([]);
   const [totalProducts, setTotalProducts] = useState(null);
   const [hasMore, setHasMore] = useState(true);
@@ -150,6 +170,21 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
   const filtersKey = getFiltersKey(appliedFilters);
   const scopeKey = `${categoryId || ""}\u0000${subcategoryId || ""}\u0000${nestedSubcategoryId || ""}`;
   const queryKey = `${scopeKey}\u0000${filtersKey}\u0000${sort}`;
+
+  // Global Shop only: do not query with hierarchy ids from the URL until they
+  // have been checked against the facets (unknown / contradictory ids are
+  // repaired first), so a stale link never triggers a rejected request.
+  const hasHierarchyFilter =
+    appliedFilters.categoryIds.length > 0 ||
+    appliedFilters.subcategoryIds.length > 0 ||
+    appliedFilters.nestedSubcategoryIds.length > 0;
+  const holdProductRequest =
+    !isScoped &&
+    hasHierarchyFilter &&
+    ((facetsStatus === "loading" && !facets) ||
+      (facetsStatus === "ready" &&
+        facets &&
+        getFiltersKey(sanitizeFilters(appliedFilters, facets)) !== filtersKey));
 
   const loadFacets = useCallback(async () => {
     setFacetsStatus("loading");
@@ -183,6 +218,7 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
   }, [loadFacets]);
 
   useEffect(() => {
+    if (holdProductRequest) return undefined;
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     requestControllerRef.current?.abort();
@@ -245,6 +281,7 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
   }, [
     appliedFilters,
     categoryId,
+    holdProductRequest,
     nestedSubcategoryId,
     queryKey,
     retryVersion,
@@ -348,24 +385,46 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
     requestError,
   ]);
 
+  const navigateShop = useCallback(
+    (nextFilters, nextSort, { replace = false } = {}) => {
+      const query = buildShopQueryString(nextFilters, nextSort);
+      const href = query ? `${pathname}?${query}` : pathname;
+      if (replace) router.replace(href, { scroll: false });
+      else router.push(href, { scroll: false });
+    },
+    [pathname, router],
+  );
+
+  // Hand-edited or stale URLs: drop unknown ids and anything that contradicts
+  // the category > subcategory > nested hierarchy. Runs only when something
+  // actually changes, so it cannot loop.
+  useEffect(() => {
+    if (isScoped || facetsStatus !== "ready" || !facets) return;
+    const clean = sanitizeFilters(urlState.filters, facets);
+    if (getFiltersKey(clean) !== getFiltersKey(urlState.filters)) {
+      navigateShop(clean, urlState.sort, { replace: true });
+    }
+  }, [facets, facetsStatus, isScoped, navigateShop, urlState]);
+
   const openFilters = () => {
-    setDraftFilters({
-      ...createDefaultFilters(),
-      ...appliedFilters,
-      categoryIds: [...appliedFilters.categoryIds],
-      subcategoryIds: [...appliedFilters.subcategoryIds],
-      availability: [...appliedFilters.availability],
-      badges: [...appliedFilters.badges],
-    });
+    setDraftFilters(normalizeFilters(appliedFilters));
     setFilterOpen(true);
   };
 
   const applyFilters = (nextFilters) => {
-    setAppliedFilters(normalizeFilters(nextFilters));
+    const normalized = normalizeFilters(nextFilters);
+    if (isScoped) setLocalFilters(normalized);
+    else navigateShop(normalized, sort);
+  };
+
+  const changeSort = (nextSort) => {
+    if (isScoped) setLocalSort(nextSort);
+    else navigateShop(appliedFilters, nextSort);
   };
 
   const clearAllFilters = () => {
-    setAppliedFilters(createDefaultFilters());
+    if (isScoped) setLocalFilters(createDefaultFilters());
+    else navigateShop(createDefaultFilters(), sort);
     setDraftFilters(createDefaultFilters());
   };
 
@@ -514,8 +573,8 @@ export default function ShopPageContent({ scope = null, emptyState = null }) {
                 onClose={() => setSortOpen(false)}
                 options={SORT_OPTIONS}
                 value={sort}
-                onChange={setSort}
-                onClearAll={() => setSort(DEFAULT_SORT)}
+                onChange={changeSort}
+                onClearAll={() => changeSort(DEFAULT_SORT)}
                 restoreFocusRef={sortButtonRef}
               >
                 <button

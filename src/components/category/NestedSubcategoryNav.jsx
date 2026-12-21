@@ -17,7 +17,7 @@ function NestedImage({ nested }) {
         fill
         unoptimized={isRemoteImage(nested.image)}
         sizes="(max-width: 640px) 34vw, (max-width: 1024px) 22vw, 14vw"
-        className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+        className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
       />
     );
   }
@@ -97,7 +97,7 @@ export default function NestedSubcategoryNav({
                 className="group flex w-[34%] min-w-[104px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl text-center sm:w-auto sm:min-w-0"
               >
                 <span
-                  className={`relative block aspect-square w-full overflow-hidden rounded-2xl border bg-[#F5EBDD] shadow-[0_4px_14px_rgba(74,46,24,0.07)] transition-[border-color,box-shadow] duration-300 group-hover:border-[#C99524] group-hover:shadow-[0_8px_20px_rgba(74,46,24,0.14)] ${
+                  className={`relative block aspect-square w-full overflow-hidden rounded-full border bg-[#F5EBDD] shadow-[0_4px_14px_rgba(74,46,24,0.07)] transition-[border-color,box-shadow] duration-300 group-hover:border-[#C99524] group-hover:shadow-[0_8px_20px_rgba(74,46,24,0.14)] ${
                     isSelected
                       ? "border-[#C99524] ring-2 ring-[#C99524]/25"
                       : "border-[#E5D8C8]"

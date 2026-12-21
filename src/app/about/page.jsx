@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
+import { useCategories } from "@/context/CategoriesContext";
 import {
   FiArrowUpRight,
   FiHeart,
@@ -93,33 +94,6 @@ const values = [
   },
 ];
 
-const categories = [
-  {
-    name: "Imitation Jewellery",
-    slug: "imitation-jewellery",
-  },
-  {
-    name: "Baby Cradles",
-    slug: "baby-cradles",
-  },
-  {
-    name: "Fancy Costumes",
-    slug: "fancy-costumes",
-  },
-  {
-    name: "Cosmetics",
-    slug: "cosmetics",
-  },
-  {
-    name: "General Store",
-    slug: "general-store",
-  },
-  {
-    name: "Glass Bangles",
-    slug: "glass-bangles",
-  },
-];
-
 const highlights = [
   {
     icon: FiUsers,
@@ -143,6 +117,7 @@ const highlights = [
 
 export default function AboutPage() {
   const shouldReduceMotion = useReducedMotionPreference();
+  const { categories, status: categoryStatus } = useCategories();
   return (
     <main className="overflow-hidden bg-[#FCF8F2] text-[#21130D]">
       {/* =========================================================
@@ -577,11 +552,38 @@ export default function AboutPage() {
             viewport={{ once: true, amount: 0.25 }}
             className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-[#C99524]/20 bg-[#C99524]/20"
           >
-            {categories.map((category) => (
+            {categoryStatus === "loading" &&
+              Array.from({ length: 4 }, (_, index) => (
+                <div
+                  key={index}
+                  aria-hidden="true"
+                  className="animate-pulse bg-[#21130D] px-4 py-6 sm:px-6"
+                >
+                  <div className="h-6 w-2/3 rounded bg-[#2D1A12]" />
+                </div>
+              ))}
+            {categoryStatus !== "loading" && categories.length === 0 && (
+              <Link
+                href="/shop"
+                className="group col-span-2 bg-[#21130D] px-4 py-6 transition-colors duration-300 hover:bg-[#2D1A12] sm:px-6"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-heading text-lg text-[#F5EBDD] transition-colors group-hover:text-[#E7B83E]">
+                    Browse the full collection
+                  </span>
+                  <FiArrowUpRight className="h-4 w-4 shrink-0 text-[#C99524]" />
+                </div>
+              </Link>
+            )}
+            {categories.map((category, index) => (
               <Link
                 key={category.slug}
                 href={`/category/${category.slug}`}
-                className="group bg-[#21130D] px-4 py-6 transition-colors duration-300 hover:bg-[#2D1A12] sm:px-6"
+                className={`group bg-[#21130D] px-4 py-6 transition-colors duration-300 hover:bg-[#2D1A12] sm:px-6 ${
+                  index === categories.length - 1 && categories.length % 2 === 1
+                    ? "col-span-2"
+                    : ""
+                }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-heading text-lg text-[#F5EBDD] transition-colors group-hover:text-[#E7B83E]">
