@@ -16,6 +16,7 @@ const items = [
   { label: "Products", href: "/admin/products", icon: FiBox },
   { label: "Categories", href: "/admin/categories", icon: FiGrid },
   { label: "Subcategories", href: "/admin/subcategories", icon: FiLayers },
+  { label: "Nested Subcategories", href: "/admin/nested-subcategories", icon: FiLayers },
   { label: "Inventory", href: "/admin/inventory", icon: FiPackage },
   { label: "Orders", href: "/admin/orders", icon: FiShoppingBag },
   { label: "Customers", href: "/admin/customers", icon: FiUsers },

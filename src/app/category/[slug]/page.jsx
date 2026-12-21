@@ -7,11 +7,10 @@ import { ApiError, apiRequest } from "@/lib/apiClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function CategoryPage({ params, searchParams }) {
-  const [{ slug }, resolvedSearchParams] = await Promise.all([
-    params,
-    searchParams,
-  ]);
+export default async function CategoryPage({ params }) {
+  // Subcategory / nested subcategory selection lives in the URL query and is
+  // resolved on the client (see CategoryProductSection).
+  const { slug } = await params;
 
   let categoryResponse;
   try {
@@ -28,17 +27,6 @@ export default async function CategoryPage({ params, searchParams }) {
   if (!category?.id || !Array.isArray(category.subcategories)) {
     throw new Error("The category API returned incomplete category details.");
   }
-
-  const requestedSubcategory = Array.isArray(
-    resolvedSearchParams?.subcategory,
-  )
-    ? resolvedSearchParams.subcategory[0]
-    : resolvedSearchParams?.subcategory;
-  const initialSubcategorySlug = category.subcategories.some(
-    (subcategory) => subcategory.slug === requestedSubcategory,
-  )
-    ? requestedSubcategory
-    : null;
 
   const bannerResponse = await apiRequest(
     `banners/category/${encodeURIComponent(category.id)}`,
@@ -69,11 +57,7 @@ export default async function CategoryPage({ params, searchParams }) {
       <CategoryHero category={category} banners={banners} />
       <CategoryBreadcrumb category={category} />
       <CategoryIntroduction category={category} />
-      <CategoryProductSection
-        key={`${category.slug}-${initialSubcategorySlug || "all"}`}
-        category={category}
-        initialSubcategorySlug={initialSubcategorySlug}
-      />
+      <CategoryProductSection key={category.slug} category={category} />
     </>
   );
 }

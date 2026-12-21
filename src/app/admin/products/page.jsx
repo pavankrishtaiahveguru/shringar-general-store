@@ -38,6 +38,7 @@ const emptyProduct = {
   sku: "",
   category_id: "",
   subcategory_id: "",
+  nested_subcategory_id: "",
   description: "",
   price: "",
   original_price: "",
@@ -205,6 +206,7 @@ export default function ProductsPage() {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
+  const [nestedSubcategories, setNestedSubcategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
@@ -323,11 +325,13 @@ export default function ProductsPage() {
       apiRequest("admin/products"),
       apiRequest("admin/categories"),
       apiRequest("admin/subcategories"),
-    ]).then(([products, categoryResponse, subcategoryResponse]) => {
+      apiRequest("admin/nested-subcategories"),
+    ]).then(([products, categoryResponse, subcategoryResponse, nestedResponse]) => {
       if (!active) return;
       setItems(products.data.products);
       setCategories(categoryResponse.data.categories);
       setSubcategories(subcategoryResponse.data.subcategories);
+      setNestedSubcategories(nestedResponse.data.nested_subcategories);
     }).catch((error) => {
       if (active) toast.error(getErrorMessage(error, "Unable to load products."));
     }).finally(() => {
@@ -396,6 +400,7 @@ export default function ProductsPage() {
       ...emptyProduct,
       category_id: categories[0]?.id || "",
       subcategory_id: subcategories.find((item) => item.category_id === categories[0]?.id)?.id || "",
+      nested_subcategory_id: "",
     });
     setModal("add");
   };
@@ -419,6 +424,7 @@ export default function ProductsPage() {
       ...formItem,
       category_id: item.category_id,
       subcategory_id: item.subcategory_id || "",
+      nested_subcategory_id: item.nested_subcategory_id || "",
       price: item.price,
       original_price: item.original_price ?? "",
       weight: item.weight ?? "",
@@ -592,6 +598,9 @@ export default function ProductsPage() {
       sku: normalizedSku,
       category_id: form.category_id,
       subcategory_id: form.subcategory_id || null,
+      nested_subcategory_id: form.subcategory_id
+        ? form.nested_subcategory_id || null
+        : null,
       description: form.description || null,
       price: Number(form.price),
       original_price: form.original_price === "" ? null : Number(form.original_price),
@@ -797,6 +806,9 @@ export default function ProductsPage() {
   const availableSubcategories = subcategories.filter(
     (item) => item.category_id === form.category_id,
   );
+  const availableNestedSubcategories = nestedSubcategories.filter(
+    (item) => item.subcategory_id === form.subcategory_id,
+  );
 
   return (
     <div>
@@ -840,7 +852,7 @@ export default function ProductsPage() {
                     )}
                   </span>
                 </td>
-                <td className="px-4 py-3"><p className="max-w-48 font-heading text-base">{item.name}</p><p className="mt-1 text-xs text-[#9A8B7E]">{item.subcategory?.name || "-"}</p></td>
+                <td className="px-4 py-3"><p className="max-w-48 font-heading text-base">{item.name}</p><p className="mt-1 text-xs text-[#9A8B7E]">{item.subcategory?.name || "-"}{item.nested_subcategory ? ` › ${item.nested_subcategory.name}` : ""}</p></td>
                 <td className="px-4 py-3 text-xs">{item.sku || "-"}</td>
                 <td className="px-4 py-3 text-xs">{item.category?.name || "-"}</td>
                 <td className="px-4 py-3 text-sm font-bold">₹{Number(item.price).toLocaleString("en-IN")}</td>
@@ -900,17 +912,25 @@ export default function ProductsPage() {
               </p>
             </Field>
             <Field label="Category" required>
-              <Select required value={form.category_id} onChange={(event) => setForm({ ...form, category_id: event.target.value, subcategory_id: "" })}>
+              <Select required value={form.category_id} onChange={(event) => setForm({ ...form, category_id: event.target.value, subcategory_id: "", nested_subcategory_id: "" })}>
                 <option value="">Select category</option>
                 {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </Select>
             </Field>
             <Field label="Subcategory">
-              <Select value={form.subcategory_id || ""} onChange={(event) => setForm({ ...form, subcategory_id: event.target.value })}>
+              <Select value={form.subcategory_id || ""} onChange={(event) => setForm({ ...form, subcategory_id: event.target.value, nested_subcategory_id: "" })}>
                 <option value="">Select subcategory</option>
                 {availableSubcategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </Select>
             </Field>
+            {availableNestedSubcategories.length > 0 && (
+              <Field label="Nested Subcategory (optional)">
+                <Select value={form.nested_subcategory_id || ""} onChange={(event) => setForm({ ...form, nested_subcategory_id: event.target.value })}>
+                  <option value="">None</option>
+                  {availableNestedSubcategories.map((item) => <option key={item.id} value={item.id}>{item.name}{item.active ? "" : " (inactive)"}</option>)}
+                </Select>
+              </Field>
+            )}
             <Field label="Product Badge">
               <Select value={getProductBadge({ badges: form.badges }) || ""} onChange={(event) => setForm((current) => ({ ...current, badges: event.target.value ? [event.target.value] : [] }))}>
                 <option value="">No Badge</option>

@@ -113,5 +113,8 @@ export function buildProductsPath(filters, sort, page, scope = {}) {
   if (scope.subcategoryId) {
     params.set("scope_subcategory_id", scope.subcategoryId);
   }
+  if (scope.nestedSubcategoryId) {
+    params.set("scope_nested_subcategory_id", scope.nestedSubcategoryId);
+  }
   return `products?${params.toString()}`;
 }

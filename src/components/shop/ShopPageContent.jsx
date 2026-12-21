@@ -111,10 +111,11 @@ function normalizeFacets(data) {
   };
 }
 
-export default function ShopPageContent({ scope = null }) {
+export default function ShopPageContent({ scope = null, emptyState = null }) {
   const shouldReduceMotion = useReducedMotionPreference();
   const categoryId = scope?.categoryId || null;
   const subcategoryId = scope?.subcategoryId || null;
+  const nestedSubcategoryId = scope?.nestedSubcategoryId || null;
   const isScoped = Boolean(categoryId);
   const filterScope = subcategoryId
     ? "subcategory"
@@ -147,7 +148,7 @@ export default function ShopPageContent({ scope = null }) {
   const activeRequestKeyRef = useRef("");
 
   const filtersKey = getFiltersKey(appliedFilters);
-  const scopeKey = `${categoryId || ""}\u0000${subcategoryId || ""}`;
+  const scopeKey = `${categoryId || ""}\u0000${subcategoryId || ""}\u0000${nestedSubcategoryId || ""}`;
   const queryKey = `${scopeKey}\u0000${filtersKey}\u0000${sort}`;
 
   const loadFacets = useCallback(async () => {
@@ -156,6 +157,9 @@ export default function ShopPageContent({ scope = null }) {
       const params = new URLSearchParams();
       if (categoryId) params.set("category_id", categoryId);
       if (subcategoryId) params.set("subcategory_id", subcategoryId);
+      if (nestedSubcategoryId) {
+        params.set("nested_subcategory_id", nestedSubcategoryId);
+      }
       const query = params.toString();
       const response = await apiRequest(
         `products/filters${query ? `?${query}` : ""}`,
@@ -171,7 +175,7 @@ export default function ShopPageContent({ scope = null }) {
     } catch {
       setFacetsStatus("error");
     }
-  }, [categoryId, subcategoryId]);
+  }, [categoryId, subcategoryId, nestedSubcategoryId]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadFacets, 0);
@@ -202,6 +206,7 @@ export default function ShopPageContent({ scope = null }) {
           buildProductsPath(appliedFilters, sort, 1, {
             categoryId,
             subcategoryId,
+            nestedSubcategoryId,
           }),
           { cache: "no-store", signal: controller.signal },
         );
@@ -240,6 +245,7 @@ export default function ShopPageContent({ scope = null }) {
   }, [
     appliedFilters,
     categoryId,
+    nestedSubcategoryId,
     queryKey,
     retryVersion,
     sort,
@@ -268,6 +274,7 @@ export default function ShopPageContent({ scope = null }) {
         buildProductsPath(appliedFilters, sort, nextPage, {
           categoryId,
           subcategoryId,
+          nestedSubcategoryId,
         }),
         { cache: "no-store", signal: controller.signal },
       );
@@ -299,7 +306,14 @@ export default function ShopPageContent({ scope = null }) {
         setLoadingMore(false);
       }
     }
-  }, [appliedFilters, categoryId, queryKey, sort, subcategoryId]);
+  }, [
+    appliedFilters,
+    categoryId,
+    nestedSubcategoryId,
+    queryKey,
+    sort,
+    subcategoryId,
+  ]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -543,7 +557,7 @@ export default function ShopPageContent({ scope = null }) {
           </div>
         ) : products.length === 0 ? (
           isScoped && !hasActiveFilters ? (
-            <CategoryEmptyState />
+            (emptyState ?? <CategoryEmptyState />)
           ) : (
             <div
               role="status"
