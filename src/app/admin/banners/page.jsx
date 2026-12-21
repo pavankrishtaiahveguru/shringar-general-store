@@ -18,6 +18,19 @@ function getErrorMessage(error, fallback) {
   return fallback;
 }
 
+const HOME_LIMIT = 6;
+// Active and inactive category banners count together (enforced by the API too).
+const CATEGORY_LIMIT = 4;
+const CATEGORY_LIMIT_MESSAGE = `Maximum ${CATEGORY_LIMIT} banners are allowed for this category.`;
+
+function firstFreePosition(rows, limit) {
+  const used = new Set(rows.map((row) => row.position));
+  for (let position = 1; position <= limit; position += 1) {
+    if (!used.has(position)) return position;
+  }
+  return limit;
+}
+
 const blank = {
   type: "HOME",
   category_id: "",
@@ -101,6 +114,31 @@ export default function BannersPage() {
     [items, selectedType, selectedCategory, search],
   );
 
+  // Counts come from the unfiltered list, so searching never changes them.
+  const categoryBanners = (categoryId, excludeId = null) =>
+    items.filter(
+      (item) =>
+        item.type === "CATEGORY" &&
+        item.category_id === categoryId &&
+        item.id !== excludeId,
+    );
+  const selectedCategoryCount =
+    selectedType === "CATEGORY" && selectedCategory
+      ? categoryBanners(selectedCategory).length
+      : null;
+  const homeCount = items.filter((item) => item.type === "HOME").length;
+  const addBlocked =
+    selectedCategoryCount !== null && selectedCategoryCount >= CATEGORY_LIMIT;
+  // In the form the banner being edited does not count against itself, so
+  // editing inside a full category stays possible, while moving a banner into
+  // a full category (or adding to one) is blocked.
+  const formCategoryCount =
+    form.type === "CATEGORY" && form.category_id
+      ? categoryBanners(form.category_id, form.id).length
+      : null;
+  const formBlocked =
+    formCategoryCount !== null && formCategoryCount >= CATEGORY_LIMIT;
+
   const closeModal = () => {
     if (isSaving) return;
     setModal(false);
@@ -111,19 +149,28 @@ export default function BannersPage() {
   };
 
   const startAdd = () => {
-    const positionLimit = selectedType === "HOME" ? 6 : 3;
-    const groupCount = filtered.length;
-    if (groupCount >= positionLimit) {
-      toast.error(selectedType === "HOME"
-        ? "Homepage can have a maximum of 6 banners"
-        : "A category can have a maximum of 3 banners");
+    if (selectedType === "HOME" && homeCount >= HOME_LIMIT) {
+      toast.error("Homepage can have a maximum of 6 banners");
       return;
     }
+    if (addBlocked) {
+      toast.error(CATEGORY_LIMIT_MESSAGE);
+      return;
+    }
+    const groupRows =
+      selectedType === "HOME"
+        ? items.filter((item) => item.type === "HOME")
+        : selectedCategory
+          ? categoryBanners(selectedCategory)
+          : [];
     const newForm = {
       ...blank,
       type: selectedType,
       category_id: selectedType === "CATEGORY" ? selectedCategory : "",
-      position: groupCount + 1,
+      position: firstFreePosition(
+        groupRows,
+        selectedType === "HOME" ? HOME_LIMIT : CATEGORY_LIMIT,
+      ),
     };
     setForm(newForm);
     setDesktopFile(null);
@@ -174,6 +221,10 @@ export default function BannersPage() {
       toast.error("Select a category.");
       return;
     }
+    if (formBlocked) {
+      toast.error(CATEGORY_LIMIT_MESSAGE);
+      return;
+    }
     if (!form.id && (!desktopFile || !mobileFile)) {
       toast.error("Desktop and mobile images are required.");
       return;
@@ -209,7 +260,7 @@ export default function BannersPage() {
 
   const move = async (item, direction) => {
     const target = item.position + direction;
-    const limit = item.type === "HOME" ? 6 : 3;
+    const limit = item.type === "HOME" ? HOME_LIMIT : CATEGORY_LIMIT;
     if (target < 1 || target > limit) return;
     const group = items
       .filter((row) => row.type === item.type && (item.type === "HOME" || row.category_id === item.category_id))
@@ -264,7 +315,7 @@ export default function BannersPage() {
       <AdminBreadcrumbs title="Banners" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-[9px] font-bold tracking-[0.22em] text-[#C99524]">HOMEPAGE &amp; CATEGORIES</p><h1 className="mt-1 font-heading text-3xl sm:text-4xl">Hero Banners</h1><p className="mt-2 text-sm text-[#6B5A4E]">Manage homepage slides and responsive category images.</p></div>
-        <button type="button" onClick={startAdd} disabled={isLoading} className="flex min-h-11 items-center gap-2 bg-[#21130D] px-4 text-[10px] font-bold text-[#FCF8F2] disabled:opacity-50"><FiPlus /> ADD BANNER</button>
+        <button type="button" onClick={startAdd} disabled={isLoading || addBlocked} title={addBlocked ? CATEGORY_LIMIT_MESSAGE : undefined} className="flex min-h-11 items-center gap-2 bg-[#21130D] px-4 text-[10px] font-bold text-[#FCF8F2] disabled:opacity-50"><FiPlus /> ADD BANNER</button>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">
         <Select value={selectedType} onChange={(event) => { setSelectedType(event.target.value); setSelectedCategory(""); }} className="md:w-44"><option value="HOME">Homepage</option><option value="CATEGORY">Category</option></Select>
@@ -278,8 +329,19 @@ export default function BannersPage() {
       <div className="mt-4 border border-[#E5D8C8] bg-[#FCF8F2]">
         <div className="flex items-center justify-between border-b border-[#E5D8C8] p-4">
           <AdminSearch value={search} onChange={setSearch} placeholder="Search banners..." />
-          <p className="ml-4 text-xs text-[#6B5A4E]">{filtered.length} / {selectedType === "HOME" ? 6 : 3}</p>
+          {selectedType === "HOME" ? (
+            <p className="ml-4 text-xs text-[#6B5A4E]">{homeCount} / {HOME_LIMIT} banners</p>
+          ) : selectedCategoryCount !== null ? (
+            <p className={`ml-4 text-xs ${addBlocked ? "font-semibold text-[#A65346]" : "text-[#6B5A4E]"}`}>{selectedCategoryCount} / {CATEGORY_LIMIT} banners</p>
+          ) : (
+            <p className="ml-4 text-xs text-[#6B5A4E]">Select a category</p>
+          )}
         </div>
+        {addBlocked && (
+          <p role="status" className="border-b border-[#E5D8C8] bg-[#F5EBDD] px-4 py-2 text-xs text-[#8F6410]">
+            {CATEGORY_LIMIT_MESSAGE} Delete a banner to add another; existing banners can still be edited.
+          </p>
+        )}
         {isLoading ? <p className="px-4 py-12 text-center text-sm text-[#6B5A4E]">Loading banners...</p> : (
           <AdminTable columns={["Preview","Banner","Position","Status","Actions"]} emptyTitle="No banners available" rows={filtered.map((item) => (
             <tr key={item.id} className="border-b border-[#E5D8C8]">
@@ -305,8 +367,21 @@ export default function BannersPage() {
               };
               setForm(nextForm);
             }}><option value="HOME">Homepage</option><option value="CATEGORY">Category</option></Select></Field>
-            {form.type === "CATEGORY" && <Field label="Category" required><Select value={form.category_id} onChange={(event) => setForm({ ...form, category_id: event.target.value })}><option value="">Select category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></Field>}
-            <Field label="Position" required><Input type="number" min="1" max={form.type === "HOME" ? 6 : 3} value={form.position} onChange={(event) => setForm({ ...form, position: Number(event.target.value) })} /></Field>
+            {form.type === "CATEGORY" && <Field label="Category" required><Select value={form.category_id} onChange={(event) => {
+              const categoryId = event.target.value;
+              const destination = categoryId ? categoryBanners(categoryId, form.id) : [];
+              // Moving into another category: suggest a free slot there.
+              setForm({ ...form, category_id: categoryId, position: destination.length ? firstFreePosition(destination, CATEGORY_LIMIT) : form.position });
+            }}><option value="">Select category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</Select>
+              {formCategoryCount !== null && (
+                <p role="status" className={`mt-2 text-xs ${formBlocked ? "font-semibold text-[#A65346]" : "text-[#6B5A4E]"}`}>
+                  {formBlocked
+                    ? `${CATEGORY_LIMIT_MESSAGE} (${formCategoryCount} / ${CATEGORY_LIMIT} banners)`
+                    : `${categoryBanners(form.category_id).length} / ${CATEGORY_LIMIT} banners`}
+                </p>
+              )}
+            </Field>}
+            <Field label="Position" required><Input type="number" min="1" max={form.type === "HOME" ? HOME_LIMIT : CATEGORY_LIMIT} value={form.position} onChange={(event) => setForm({ ...form, position: Number(event.target.value) })} /></Field>
             <Field label="Eyebrow"><Input value={form.eyebrow || ""} onChange={(event) => setForm({ ...form, eyebrow: event.target.value })} /></Field>
             <Field label="Title"><Input value={form.title || ""} onChange={(event) => setForm({ ...form, title: event.target.value })} /></Field>
             <Field label="Highlighted Title"><Input value={form.highlight || ""} onChange={(event) => setForm({ ...form, highlight: event.target.value })} /></Field>
@@ -316,7 +391,7 @@ export default function BannersPage() {
             <Field label="Alt Text" className="sm:col-span-2"><Input value={form.alt_text || ""} onChange={(event) => setForm({ ...form, alt_text: event.target.value })} /></Field>
             <Toggle checked={Boolean(form.active)} onChange={(checked) => setForm({ ...form, active: checked })} label="Active" />
           </div>
-          <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={closeModal} disabled={isSaving} className="min-h-11 border border-[#E5D8C8] px-4 text-xs font-bold">CANCEL</button><button type="submit" disabled={isSaving} className="min-h-11 bg-[#21130D] px-5 text-xs font-bold text-white disabled:opacity-50">{isSaving ? "SAVING..." : "SAVE BANNER"}</button></div>
+          <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={closeModal} disabled={isSaving} className="min-h-11 border border-[#E5D8C8] px-4 text-xs font-bold">CANCEL</button><button type="submit" disabled={isSaving || formBlocked} className="min-h-11 bg-[#21130D] px-5 text-xs font-bold text-white disabled:opacity-50">{isSaving ? "SAVING..." : "SAVE BANNER"}</button></div>
         </form>
       </AdminModal>
       <AdminModal open={Boolean(preview)} title="Banner Preview" onClose={() => setPreview(null)} size="max-w-5xl"><div className="grid gap-5 p-5 md:grid-cols-[2fr_1fr]">{preview && <><div><p className="mb-2 text-[9px] font-bold text-[#C99524]">DESKTOP</p><div className="relative aspect-[16/7] overflow-hidden"><Image src={preview.desktop_image || "/images/hero-bg.png"} alt={preview.alt_text || preview.title || ""} fill unoptimized sizes="70vw" className="object-cover" /></div></div><div><p className="mb-2 text-[9px] font-bold text-[#C99524]">MOBILE</p><div className="relative mx-auto aspect-[4/5] max-w-64 overflow-hidden"><Image src={preview.mobile_image || preview.desktop_image || "/images/hero-bg.png"} alt={preview.alt_text || preview.title || ""} fill unoptimized sizes="256px" className="object-cover" /></div></div></>}</div></AdminModal>
