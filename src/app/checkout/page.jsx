@@ -82,7 +82,7 @@ function getQuoteValidationError(quote, expectedItems) {
   if (
     !Array.isArray(quote.items) ||
     quote.items.length !== expectedItems.length ||
-    quote.deliveryOptions.length !== 4
+    quote.deliveryOptions.length !== DELIVERY_SERVICE_OPTIONS.length
   ) {
     return "The checkout service returned incomplete order or delivery details. Please retry.";
   }
@@ -101,7 +101,7 @@ function getQuoteValidationError(quote, expectedItems) {
           ? isValidPrice(option.amount)
           : typeof option.reason === "string" && option.reason.length > 0),
     ) &&
-    new Set(quote.deliveryOptions.map((option) => option.service)).size === 4 &&
+    new Set(quote.deliveryOptions.map((option) => option.service)).size === DELIVERY_SERVICE_OPTIONS.length &&
     DELIVERY_SERVICE_OPTIONS.every((service) =>
       quote.deliveryOptions.some((option) => option.service === service.service),
     ) &&
@@ -337,14 +337,9 @@ const DELIVERY_SERVICE_OPTIONS = [
     service_name: "Surface",
   },
   {
-    service: "DTDC_SURFACE",
+    service: "DTDC_STANDARD",
     carrier_name: "DTDC",
-    service_name: "Surface",
-  },
-  {
-    service: "DTDC_AIR",
-    carrier_name: "DTDC",
-    service_name: "Air",
+    service_name: "Standard",
   },
   {
     service: "RAPIDO_LOCAL",
@@ -356,10 +351,8 @@ const DELIVERY_SERVICE_OPTIONS = [
 const DELIVERY_SERVICE_FAILURE_MESSAGES = {
   DELHIVERY_SURFACE:
     "A Delhivery rate could not be verified. Live rate support is not configured.",
-  DTDC_SURFACE:
-    "DTDC Surface rates cannot be verified until its official API and credentials are configured.",
-  DTDC_AIR:
-    "DTDC Air rates cannot be verified until its official API and credentials are configured.",
+  DTDC_STANDARD:
+    "DTDC Standard rates cannot be verified until its official API and credentials are configured.",
   RAPIDO_LOCAL:
     "Rapido availability and product prices could not be verified. Retry the quote.",
 };
@@ -1833,10 +1826,10 @@ export default function CheckoutPage() {
                   </span>
                 </div>
                 <fieldset
-                  className="mt-4 space-y-3"
+                  className="-mx-3 mt-5 sm:mx-0"
                   aria-describedby="delivery-service-help"
                 >
-                  <legend className="mb-2 text-sm font-semibold">
+                  <legend className="mb-3 px-3 text-[length:max(20px,5vw)] font-bold leading-tight sm:px-0 sm:text-2xl">
                     Delivery options
                   </legend>
                   <DeliveryOptionsPicker
