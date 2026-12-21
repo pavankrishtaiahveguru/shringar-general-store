@@ -16,6 +16,7 @@ import {
   FiPackage,
   FiPlus,
 } from "react-icons/fi";
+import DeliveryOptionsPicker from "@/components/checkout/DeliveryOptionsPicker";
 import { useCart } from "@/context/CartContext";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
@@ -1832,82 +1833,27 @@ export default function CheckoutPage() {
                   </span>
                 </div>
                 <fieldset
-                  className="mt-4 space-y-2"
+                  className="mt-4 space-y-3"
                   aria-describedby="delivery-service-help"
                 >
                   <legend className="mb-2 text-sm font-semibold">
                     Delivery options
                   </legend>
-                  {DELIVERY_SERVICE_OPTIONS.map((service) => {
-                    const quoteOption = quote?.deliveryOptions?.find(
-                      (option) => option.service === service.service,
-                    );
-                    const available = Boolean(quoteOption?.available);
-                    const unavailableMessage = quoteOption?.reason ||
-                      (quoteError
-                        ? DELIVERY_SERVICE_FAILURE_MESSAGES[service.service]
-                        : !quote
-                          ? hasValidDeliveryPincode
-                            ? "Checking availability..."
-                            : "Enter a delivery pincode to check."
-                          : "This service is unavailable for this delivery.");
-                    const priceOrStatus = available
-                      ? formatPrice(quoteOption.amount)
-                      : loadingQuote
-                        ? "Checking..."
-                        : quoteError
-                          ? "Not verified"
-                        : quote
-                          ? "Unavailable"
-                          : "—";
-                    return (
-                      <label
-                        key={service.service}
-                        className={`flex items-start gap-3 rounded-control border p-3 transition ${
-                          available
-                            ? "cursor-pointer border-[#E5D8C8] hover:border-[#C99524]"
-                            : "cursor-not-allowed border-[#E5D8C8] bg-[#F7F2EC] opacity-75"
-                        } ${
-                          selectedDeliveryService === service.service
-                            ? "border-[#C99524] bg-[#FFF9E8] ring-1 ring-[#C99524]"
-                            : ""
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="delivery-service"
-                          value={service.service}
-                          checked={
-                            selectedDeliveryService === service.service
-                          }
-                          disabled={!available || loadingQuote || !quote}
-                          onChange={() => {
-                            if (!available) return;
-                            setQuoteFailure(null);
-                            setSelectedDeliveryService(service.service);
-                          }}
-                          className="mt-1 accent-[#9A6A13]"
-                          aria-label={`${service.carrier_name}, ${service.service_name}`}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-start justify-between gap-3 text-sm font-semibold">
-                            <span>{service.carrier_name}</span>
-                            <span className="shrink-0 text-right">
-                              {priceOrStatus}
-                            </span>
-                          </span>
-                          <span className="mt-1 block text-xs text-[#6B5A4E]">
-                            {service.service_name}
-                          </span>
-                          {!available && (
-                            <span className="mt-1 block text-xs leading-4 text-[#8A6256]">
-                              {unavailableMessage}
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                    );
-                  })}
+                  <DeliveryOptionsPicker
+                    services={DELIVERY_SERVICE_OPTIONS}
+                    quote={quote}
+                    loadingQuote={loadingQuote}
+                    quoteError={quoteError}
+                    selected={selectedDeliveryService}
+                    disabled={loadingQuote || !quote}
+                    hasPincode={hasValidDeliveryPincode}
+                    fallbackReason={DELIVERY_SERVICE_FAILURE_MESSAGES}
+                    formatPrice={formatPrice}
+                    onSelect={(service) => {
+                      setQuoteFailure(null);
+                      setSelectedDeliveryService(service);
+                    }}
+                  />
                   <p
                     id="delivery-service-help"
                     className="text-[11px] leading-4 text-[#6B5A4E]"

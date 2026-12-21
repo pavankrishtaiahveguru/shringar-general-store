@@ -30,6 +30,12 @@ import {
   syncVariantImages,
   variantImageState,
 } from "@/lib/admin/variantRows";
+import {
+  dimensionPayload,
+  getShippingStatus,
+  validateDimensions,
+  validateVariantWeight,
+} from "@/lib/admin/shipping";
 import { getProductBadge } from "@/utils/productBadge";
 
 const emptyProduct = {
@@ -44,6 +50,9 @@ const emptyProduct = {
   original_price: "",
   weight: "",
   weight_unit: "g",
+  package_length_cm: "",
+  package_width_cm: "",
+  package_height_cm: "",
   rapido_local_delivery_price: "",
   stock: 0,
   active: true,
@@ -71,6 +80,11 @@ function toVariantFormRow(variant, index, productPrice) {
     stock: String(variant.stock ?? 0),
     savedStock: variant.id ? Number(variant.stock ?? 0) : undefined,
     reservedStock: Number(variant.reserved_stock ?? 0),
+    shipWeight: variant.weight == null ? "" : String(variant.weight),
+    shipWeightUnit: variant.weight_unit || "g",
+    shipLength: variant.package_length_cm == null ? "" : String(variant.package_length_cm),
+    shipWidth: variant.package_width_cm == null ? "" : String(variant.package_width_cm),
+    shipHeight: variant.package_height_cm == null ? "" : String(variant.package_height_cm),
     lowStockThreshold: variant.low_stock_threshold,
     ...variantImageState(variant),
     active: variant.active !== false,
@@ -166,6 +180,21 @@ function toVariantPayload(row, displayOrder) {
       : {}),
     active: row.active,
     display_order: displayOrder,
+    // Blank = inherit the parent product's shipping information.
+    ...variantShippingPayload(row),
+  };
+}
+
+function variantShippingPayload(row) {
+  const weight = String(row.shipWeight ?? "").trim();
+  return {
+    weight: weight === "" ? null : Number(weight),
+    weight_unit: weight === "" ? null : row.shipWeightUnit || "g",
+    ...dimensionPayload(row, [
+      ["shipLength", "package_length_cm"],
+      ["shipWidth", "package_width_cm"],
+      ["shipHeight", "package_height_cm"],
+    ]),
   };
 }
 
@@ -220,6 +249,7 @@ export default function ProductsPage() {
   const [form, setForm] = useState(emptyProduct);
   const [variantErrors, setVariantErrors] = useState({});
   const [weightError, setWeightError] = useState("");
+  const [dimensionError, setDimensionError] = useState("");
   const [rapidoPriceError, setRapidoPriceError] = useState("");
   const variantKeyRef = useRef(0);
   const [skuAvailability, setSkuAvailability] = useState({
@@ -395,6 +425,7 @@ export default function ProductsPage() {
     setUploadStatus("");
     setVariantErrors({});
     setWeightError("");
+    setDimensionError("");
     setRapidoPriceError("");
     setForm({
       ...emptyProduct,
@@ -418,6 +449,7 @@ export default function ProductsPage() {
       );
     setVariantErrors({});
     setWeightError("");
+    setDimensionError("");
     setRapidoPriceError("");
     setForm({
       ...emptyProduct,
@@ -429,6 +461,9 @@ export default function ProductsPage() {
       original_price: item.original_price ?? "",
       weight: item.weight ?? "",
       weight_unit: item.weight_unit || "g",
+      package_length_cm: item.package_length_cm ?? "",
+      package_width_cm: item.package_width_cm ?? "",
+      package_height_cm: item.package_height_cm ?? "",
       rapido_local_delivery_price: item.rapido_local_delivery_price ?? "",
       stock: item.product_stock ?? item.stock ?? 0,
       active: item.active,
@@ -462,6 +497,11 @@ export default function ProductsPage() {
           sku: "",
           price: "",
           stock: "0",
+          shipWeight: "",
+          shipWeightUnit: "g",
+          shipLength: "",
+          shipWidth: "",
+          shipHeight: "",
           ...variantImageState(),
           active: true,
           sourcePrice: null,
@@ -535,6 +575,29 @@ export default function ProductsPage() {
       return;
     }
     setWeightError("");
+    const dimensionIssue = validateDimensions([
+      form.package_length_cm,
+      form.package_width_cm,
+      form.package_height_cm,
+    ]);
+    if (dimensionIssue) {
+      setDimensionError(dimensionIssue);
+      toast.error(dimensionIssue);
+      return;
+    }
+    setDimensionError("");
+    const variantShippingIssue = form.variants
+      .map((row, index) => {
+        const issue =
+          validateVariantWeight(row.shipWeight, row.shipWeightUnit) ||
+          validateDimensions([row.shipLength, row.shipWidth, row.shipHeight]);
+        return issue ? `Variant ${index + 1}: ${issue}` : "";
+      })
+      .find(Boolean);
+    if (variantShippingIssue) {
+      toast.error(variantShippingIssue);
+      return;
+    }
     const rapidoPriceText = String(
       form.rapido_local_delivery_price ?? "",
     ).trim();
@@ -606,6 +669,11 @@ export default function ProductsPage() {
       original_price: form.original_price === "" ? null : Number(form.original_price),
       weight,
       weight_unit: form.weight_unit,
+      ...dimensionPayload(form, [
+        ["package_length_cm", "package_length_cm"],
+        ["package_width_cm", "package_width_cm"],
+        ["package_height_cm", "package_height_cm"],
+      ]),
       rapido_local_delivery_price: rapidoLocalDeliveryPrice,
       stock: Number(form.stock || 0),
       active: Boolean(form.active),
@@ -840,7 +908,7 @@ export default function ProductsPage() {
           <p className="px-4 py-12 text-center text-sm text-[#6B5A4E]">Loading products...</p>
         ) : (
           <AdminTable
-            columns={["Image", "Product", "SKU", "Category", "Price", "Stock", "Status", "Badge", "Actions"]}
+            columns={["Image", "Product", "SKU", "Category", "Price", "Stock", "Shipping", "Status", "Badge", "Actions"]}
             emptyTitle="No products found"
             emptyDescription="Try changing the filters or add a product."
             rows={filtered.map((item) => (
@@ -857,6 +925,23 @@ export default function ProductsPage() {
                 <td className="px-4 py-3 text-xs">{item.category?.name || "-"}</td>
                 <td className="px-4 py-3 text-sm font-bold">₹{Number(item.price).toLocaleString("en-IN")}</td>
                 <td className="px-4 py-3 text-sm">{item.stock || 0}</td>
+                <td className="px-4 py-3 text-xs">
+                  {(() => {
+                    const shipping = getShippingStatus(item);
+                    return shipping.missingWeight ? (
+                      <span className="inline-block bg-[#F6E4E0] px-2 py-0.5 font-semibold text-[#A65346]">
+                        Weight missing
+                      </span>
+                    ) : (
+                      <span>
+                        {shipping.weightLabel}
+                        {shipping.missingDimensions && (
+                          <span className="block text-[#9A8B7E]">No dimensions</span>
+                        )}
+                      </span>
+                    );
+                  })()}
+                </td>
                 <td className="px-4 py-3"><StatusBadge status={item.active ? "Available" : "Unavailable"} /></td>
                 <td className="px-4 py-3 text-xs">{getProductBadge(item) || "-"}</td>
                 <td className="px-4 py-3">
@@ -1028,6 +1113,47 @@ export default function ProductsPage() {
                 </p>
               )}
             </div>
+            <details
+              className="col-span-full border border-[#E5D8C8] bg-[#FFFCF5] p-3"
+              open={Boolean(
+                form.package_length_cm || form.package_width_cm || form.package_height_cm || dimensionError,
+              )}
+            >
+              <summary className="cursor-pointer text-[10px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                SHIPPING INFORMATION · PACKAGE DIMENSIONS (OPTIONAL)
+              </summary>
+              <p className="mt-2 text-xs text-[#6B5A4E]">
+                Used for volumetric weight. Enter length, width and height in
+                centimetres together, or leave all three blank.
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {[
+                  ["package_length_cm", "Length (cm)"],
+                  ["package_width_cm", "Width (cm)"],
+                  ["package_height_cm", "Height (cm)"],
+                ].map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      value={form[key]}
+                      aria-invalid={Boolean(dimensionError)}
+                      onChange={(event) => {
+                        setForm((current) => ({ ...current, [key]: event.target.value }));
+                        setDimensionError("");
+                      }}
+                    />
+                  </Field>
+                ))}
+              </div>
+              {dimensionError && (
+                <p role="alert" className="mt-1 text-xs text-red-700">
+                  {dimensionError}
+                </p>
+              )}
+            </details>
             <Field label="Stock">
               <Input
                 type="number"
@@ -1267,6 +1393,58 @@ export default function ProductsPage() {
                             )}
                           </Field>
                         </div>
+                        <details className="mt-3 border border-[#E5D8C8] bg-[#FFFCF5] p-3">
+                          <summary className="cursor-pointer text-[10px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                            VARIANT SHIPPING INFORMATION (OPTIONAL)
+                          </summary>
+                          <p className="mt-2 text-xs text-[#6B5A4E]">
+                            Leave blank to use the product&apos;s weight and dimensions.
+                          </p>
+                          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem] lg:grid-cols-[minmax(0,1fr)_7rem_repeat(3,minmax(0,1fr))]">
+                            <Field label="Weight">
+                              <Input
+                                type="number"
+                                min="0"
+                                step="any"
+                                inputMode="decimal"
+                                value={variant.shipWeight}
+                                onChange={(event) =>
+                                  updateVariantField(variant.rowKey, "shipWeight", event.target.value)
+                                }
+                              />
+                            </Field>
+                            <Field label="Unit">
+                              <Select
+                                aria-label={`Weight unit for variant ${index + 1}`}
+                                value={variant.shipWeightUnit}
+                                onChange={(event) =>
+                                  updateVariantField(variant.rowKey, "shipWeightUnit", event.target.value)
+                                }
+                              >
+                                <option value="g">g</option>
+                                <option value="kg">kg</option>
+                              </Select>
+                            </Field>
+                            {[
+                              ["shipLength", "Length (cm)"],
+                              ["shipWidth", "Width (cm)"],
+                              ["shipHeight", "Height (cm)"],
+                            ].map(([key, label]) => (
+                              <Field key={key} label={label}>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  inputMode="decimal"
+                                  value={variant[key]}
+                                  onChange={(event) =>
+                                    updateVariantField(variant.rowKey, key, event.target.value)
+                                  }
+                                />
+                              </Field>
+                            ))}
+                          </div>
+                        </details>
                         <div className="mt-3">
                           <VariantImageField
                             label={`Image for variant ${index + 1}`}
