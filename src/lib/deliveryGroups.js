@@ -1,10 +1,9 @@
 const GROUPS = [
-  { id: "air", title: "Air Services", icon: "✈️", services: ["DELHIVERY_AIR"] },
   {
     id: "standard",
     title: "Standard & Surface Services",
     icon: "🚚",
-    services: ["DELHIVERY_STANDARD", "DELHIVERY_SURFACE", "DTDC_STANDARD"],
+    services: ["DELHIVERY_SURFACE", "DTDC_STANDARD"],
   },
   { id: "local", title: "Local Delivery", icon: "🛵", services: ["RAPIDO_LOCAL"] },
 ];

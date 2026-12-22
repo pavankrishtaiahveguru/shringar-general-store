@@ -5,7 +5,16 @@ import { motion } from "framer-motion";
 import { FiArrowUpRight } from "react-icons/fi";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 
-export default function LegalPage({ title, description, sections }) {
+const DEFAULT_NOTICE =
+  "The information on this page is general guidance and should be confirmed against the services and practices currently used by Shringar General Store.";
+
+export default function LegalPage({
+  title,
+  description,
+  sections,
+  lastUpdated = "Last updated: November 30, 2026",
+  notice = DEFAULT_NOTICE,
+}) {
   const reduceMotion = useReducedMotionPreference();
 
   return (
@@ -32,7 +41,7 @@ export default function LegalPage({ title, description, sections }) {
             {description}
           </p>
           <p className="mt-4 font-sans text-[9px] font-medium tracking-[0.12em] text-[#9A8B7E]">
-            Last updated: November 30, 2026
+            {lastUpdated}
           </p>
         </motion.div>
       </section>
@@ -62,13 +71,13 @@ export default function LegalPage({ title, description, sections }) {
         </aside>
 
         <div className="min-w-0">
-          <div className="mb-8 border-l-2 border-[#C99524] bg-[#F5EBDD]/70 px-4 py-4 sm:px-5">
-            <p className="font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7">
-              The information on this page is general guidance and should be
-              confirmed against the services and practices currently used by
-              Shringar General Store.
-            </p>
-          </div>
+          {notice && (
+            <div className="mb-8 border-l-2 border-[#C99524] bg-[#F5EBDD]/70 px-4 py-4 sm:px-5">
+              <p className="font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7">
+                {notice}
+              </p>
+            </div>
+          )}
 
           <div className="divide-y divide-[#E5D8C8]">
             {sections.map((section, index) => (

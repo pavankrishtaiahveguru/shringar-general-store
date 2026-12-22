@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   FiBarChart2, FiBox, FiGrid, FiLayers, FiPackage, FiShoppingBag,
   FiUsers, FiStar, FiTag, FiImage, FiInstagram,
-  FiExternalLink, FiLogOut, FiX, FiBell,
+  FiExternalLink, FiLogOut, FiX, FiBell, FiRotateCcw, FiMail,
 } from "react-icons/fi";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/apiClient";
@@ -19,6 +19,8 @@ const items = [
   { label: "Nested Subcategories", href: "/admin/nested-subcategories", icon: FiLayers },
   { label: "Inventory", href: "/admin/inventory", icon: FiPackage },
   { label: "Orders", href: "/admin/orders", icon: FiShoppingBag },
+  { label: "Returns & Exchanges", href: "/admin/returns-exchanges", icon: FiRotateCcw },
+  { label: "Email Templates", href: "/admin/email-templates", icon: FiMail },
   { label: "Customers", href: "/admin/customers", icon: FiUsers },
   { label: "Reviews", href: "/admin/reviews", icon: FiStar },
   { label: "Coupons", href: "/admin/coupons", icon: FiTag },

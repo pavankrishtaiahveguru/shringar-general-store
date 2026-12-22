@@ -1,11 +1,5 @@
-const STAGES = [
-  { status: "ORDER_PLACED", title: "Order Placed" },
-  { status: "CONFIRMED", title: "Confirmed" },
-  { status: "PROCESSING", title: "Processing" },
-  { status: "SHIPPED", title: "Shipped", carrierControlled: true },
-  { status: "OUT_FOR_DELIVERY", title: "Out for Delivery", carrierControlled: true },
-  { status: "DELIVERED", title: "Delivered", carrierControlled: true },
-];
+import { downloadDtdcCustomerLabel } from "@/lib/apiClient";
+import { deriveTracking } from "@/lib/orderTracking";
 
 function formatStatus(value) {
   return String(value || "Update")
@@ -13,6 +7,11 @@ function formatStatus(value) {
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function formatSource(value) {
+  const key = String(value || "").toUpperCase();
+  return { DTDC: "DTDC", DELHIVERY: "Delhivery", ADMIN: "Store", SYSTEM: "System" }[key] || formatStatus(value);
 }
 
 function formatTimestamp(value) {
@@ -30,7 +29,8 @@ function normalizeTimelineEvent(event, index) {
   return {
     id: `timeline-${event.id ?? `${event.status || "event"}-${event.event_timestamp || index}-${index}`}`,
     status: String(event.status || "").toUpperCase(),
-    title: formatStatus(event.status),
+    title: event.event_type === "DELIVERY_FAILED" ? "Delivery Failed" : formatStatus(event.status),
+    eventType: event.event_type || null,
     description: event.description,
     source: event.source,
     location: null,
@@ -77,43 +77,121 @@ function safeTrackingUrl(value) {
   }
 }
 
+const NOTICE_STYLES = {
+  error: "border-[#E6C7C2] bg-[#FBF0EE] text-[#7F3E35]",
+  warn: "border-[#E8D9A8] bg-[#FBF6E6] text-[#7A5C10]",
+  info: "border-[#D5DDE6] bg-[#F1F5F9] text-[#3F5468]",
+};
+
+const PROVIDER_NAMES = { DELHIVERY: "Delhivery", DTDC: "DTDC", RAPIDO: "Rapido" };
+
 export default function OrderTimeline({
   timeline = [],
   trackingEvents = [],
   shipment,
   currentStatus,
+  paymentStatus,
+  carrier,
+  serviceName,
   orderId,
 }) {
   const provider = String(shipment?.provider || "DELHIVERY").toUpperCase();
   const events = makeEvents(timeline, trackingEvents, provider);
-  const normalizedCurrentStatus = String(currentStatus || "").toUpperCase();
   const exceptionEvents = events.filter((event) => event.isException);
   const recordedEvents = events.filter((event) => !event.isException);
   const trackingUrl = safeTrackingUrl(shipment?.tracking_url);
-  // Without a carrier shipment (Rapido Local), delivery progress is recorded
-  // manually by an admin, so those entries are the source of truth. Orders with a
-  // carrier shipment still accept only that carrier's events for these stages.
+  const tracking = deriveTracking({
+    shippingStatus: currentStatus,
+    paymentStatus,
+    timeline,
+    trackingEvents,
+    shipment,
+  });
   const carrierSources = new Set(shipment ? [provider] : [provider, "ADMIN"]);
-  const stages = STAGES.map((stage) => {
+  const stages = tracking.stages.map((stage) => {
     const stageEvents = events.filter((event) => (
       event.status === stage.status &&
+      !event.eventType &&
       (!stage.carrierControlled || carrierSources.has(event.source))
     ));
-    const event = stageEvents.at(-1) || null;
-    const isCurrent =
-      normalizedCurrentStatus === stage.status &&
-      (!stage.carrierControlled || Boolean(event));
     return {
       ...stage,
-      event,
-      isCurrent,
-      isComplete: Boolean(event) && !isCurrent,
+      event: stage.state === "upcoming" ? null : stageEvents.at(-1) || null,
+      isCurrent: stage.state === "current",
+      isComplete: stage.state === "complete",
     };
   });
+  // "Delhivery Surface", "DTDC Standard", "Rapido · Local Kamareddy Delivery".
+  const carrierLabel =
+    PROVIDER_NAMES[String(carrier || (shipment ? provider : "")).toUpperCase()] || null;
+  const serviceLabel = shipment?.service_name || serviceName || null;
+  const courierName =
+    carrierLabel && serviceLabel
+      ? serviceLabel.toLowerCase().includes(carrierLabel.toLowerCase())
+        ? serviceLabel
+        : `${carrierLabel} · ${serviceLabel}`
+      : carrierLabel || serviceLabel;
+  const awb = shipment?.awb || null;
 
   return (
     <section className="mt-5 border border-[#E5D8C8] bg-white p-4 sm:p-5">
       <h3 className="font-heading text-lg text-[#21130D]">Order timeline</h3>
+      <div className="mt-3 bg-[#FCF8F2] p-3" aria-live="polite">
+        <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#9A8B7E]">
+          Current status
+        </p>
+        <p className="mt-1 text-base font-semibold text-[#21130D]" data-testid="current-status">
+          {tracking.currentEmoji && (
+            <span aria-hidden="true" className="mr-2 text-[15px] leading-none">{tracking.currentEmoji}</span>
+          )}
+          {tracking.headline}
+        </p>
+        {(courierName || awb || trackingUrl) && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B5A4E]">
+            {courierName && <span>Courier: {courierName}</span>}
+            {awb && <span>AWB {awb}</span>}
+            {trackingUrl && (
+              <a
+                href={trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#8B681B] underline"
+              >
+                Track shipment
+              </a>
+            )}
+            {provider === "DTDC" && (shipment?.has_label || shipment?.label_file_path) && orderId && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadDtdcCustomerLabel({
+                    orderId,
+                    orderNumber: shipment.awb,
+                  }).catch((error) =>
+                    window.alert(error.message || "Unable to download the DTDC label."),
+                  )
+                }
+                className="text-xs font-semibold text-[#8B681B] underline"
+              >
+                Download shipping label
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+      {tracking.notices.length > 0 && (
+        <ul aria-label="Order alerts" className="mt-3 space-y-2">
+          {tracking.notices.map((notice) => (
+            <li
+              key={notice.code}
+              className={`border px-3 py-2 text-xs leading-5 ${NOTICE_STYLES[notice.tone] || NOTICE_STYLES.info}`}
+            >
+              <span className="font-semibold">{notice.label}</span>
+              <span className="block">{notice.message}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {shipment?.latest_status && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B5A4E]">
           <span>
@@ -125,63 +203,33 @@ export default function OrderTimeline({
               {formatTimestamp(shipment.latest_event_timestamp)}
             </time>
           )}
-          {shipment?.awb && (
-            <p className="mt-3 text-xs text-[#6B5A4E]">
-              {shipment.service_name || shipment.carrier_service || shipment.provider}
-              {" · "}AWB {shipment.awb}
-            </p>
-          )}
-          {trackingUrl && (
-            <a
-              href={trackingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-[#8B681B] underline"
-            >
-              Track shipment
-            </a>
-          )}
-          {provider === "DTDC" && shipment?.label_file_path && orderId && (
-            <button
-              type="button"
-              onClick={() =>
-                downloadDtdcCustomerLabel({
-                  orderId,
-                  orderNumber: shipment.awb,
-                }).catch((error) =>
-                  window.alert(error.message || "Unable to download the DTDC label."),
-                )
-              }
-              className="text-xs font-semibold text-[#8B681B] underline"
-            >
-              Download shipping label
-            </button>
-          )}
         </div>
       )}
 
+      {tracking.showStages && (
       <ol aria-label="Order progress" className="mt-5 space-y-4">
-        {stages.map((stage, index) => {
+        {stages.map((stage) => {
           const state = stage.isCurrent
             ? "Current"
             : stage.isComplete
               ? "Complete"
               : "Pending";
           const markerClass = stage.isCurrent
-            ? "border-[#C99524] bg-[#C99524] text-white"
+            ? "border-[#C99524] bg-[#C99524] shadow-[0_0_0_3px_rgba(201,149,36,0.25)]"
             : stage.isComplete
-              ? "border-[#8B681B] bg-[#F5EBDD] text-[#6B4E10]"
-              : "border-[#D9C9B8] bg-[#FCF8F2] text-[#9A8B7E]";
+              ? "border-[#8B681B] bg-[#F5EBDD]"
+              : "border-[#D9C9B8] bg-[#FCF8F2] opacity-60 grayscale";
           return (
             <li
               key={stage.status}
               className="grid grid-cols-[28px_minmax(0,1fr)] gap-3"
+              aria-current={stage.isCurrent ? "step" : undefined}
             >
               <span
                 aria-hidden="true"
-                className={`flex h-7 w-7 items-center justify-center rounded-full border text-[10px] font-bold ${markerClass}`}
+                className={`flex h-7 w-7 items-center justify-center rounded-full border text-[13px] leading-none ${markerClass}`}
               >
-                {stage.isComplete ? "✓" : index + 1}
+                {stage.emoji}
               </span>
               <div className="min-w-0 border-b border-[#F0E7DC] pb-3 last:border-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,7 +258,7 @@ export default function OrderTimeline({
                     <p className="mt-1 text-[10px] text-[#9A8B7E]">
                       {formatTimestamp(stage.event.timestamp)}
                       {stage.event.source
-                        ? ` · ${formatStatus(stage.event.source)}`
+                        ? ` · ${formatSource(stage.event.source)}`
                         : ""}
                     </p>
                   </>
@@ -220,6 +268,7 @@ export default function OrderTimeline({
           );
         })}
       </ol>
+      )}
 
       {exceptionEvents.length > 0 && (
         <section
@@ -243,7 +292,7 @@ export default function OrderTimeline({
                 <p className="mt-1 text-[10px] text-[#9A8B7E]">
                   {formatTimestamp(event.timestamp)}
                   {event.location ? ` · ${event.location}` : ""}
-                  {event.source ? ` · ${formatStatus(event.source)}` : ""}
+                  {event.source ? ` · ${formatSource(event.source)}` : ""}
                 </p>
               </li>
             ))}
@@ -278,7 +327,7 @@ export default function OrderTimeline({
                 <p className="mt-1 text-[10px] text-[#9A8B7E]">
                   {formatTimestamp(event.timestamp)}
                   {event.location ? ` · ${event.location}` : ""}
-                  {event.source ? ` · ${formatStatus(event.source)}` : ""}
+                  {event.source ? ` · ${formatSource(event.source)}` : ""}
                 </p>
               </li>
             ))}
@@ -290,4 +339,3 @@ export default function OrderTimeline({
     </section>
   );
 }
-import { downloadDtdcCustomerLabel } from "@/lib/apiClient";

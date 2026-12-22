@@ -17,6 +17,7 @@ import {
   FiLogOut,
   FiMapPin,
   FiPackage,
+  FiRotateCcw,
   FiShoppingBag,
   FiUser,
   FiX,
@@ -31,8 +32,10 @@ import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
 import { normalizeIndianMobile } from "@/lib/auth";
 import OrderTimeline from "@/components/orders/OrderTimeline";
+import { deriveTracking, orderStatusLabel } from "@/lib/orderTracking";
 import DownloadInvoiceButton from "@/components/orders/DownloadInvoiceButton";
 import { fetchGuestOrders } from "@/lib/guestOrders";
+import ReturnRequestsPanel from "@/components/returns/ReturnRequestsPanel";
 
 const navigationItems = [
   { id: "profile", label: "Profile", mobileLabel: "Profile", icon: FiUser },
@@ -42,6 +45,13 @@ const navigationItems = [
     mobileLabel: "Orders",
     compactLabel: "Orders",
     icon: FiPackage,
+  },
+  {
+    id: "returns",
+    label: "Returns & Exchanges",
+    mobileLabel: "Returns & Exchanges",
+    compactLabel: "Returns",
+    icon: FiRotateCcw,
   },
   { id: "wishlist", label: "Wishlist", mobileLabel: "Wishlist", icon: FiHeart },
   { id: "cart", label: "Cart", mobileLabel: "Cart", icon: FiShoppingBag },
@@ -220,6 +230,13 @@ function AccountDashboardContent() {
   const [authState, setAuthState] = useState("AUTHENTICATION_LOADING");
   const [activeSection, setActiveSection] = useState("profile");
   const [mobileSection, setMobileSection] = useState(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("section") === "returns") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveSection("returns");
+      setMobileSection("returns");
+    }
+  }, []);
   const [profileDraft, setProfileDraft] = useState(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -332,7 +349,7 @@ function AccountDashboardContent() {
                 orderNumber: order.order_number,
                 date: formatOrderDate(order.created_at),
                 amount: Number(order.total_amount || 0),
-                status: formatStatus(order.shipping_status),
+                status: orderStatusLabel(order.shipping_status, order.payment_status),
                 paymentStatus: formatStatus(order.payment_status),
                 items: Array.isArray(order.items) ? order.items : [],
                 guestOrderDetails: order,
@@ -375,9 +392,7 @@ function AccountDashboardContent() {
 
         setOrders(
           (ordersResult.data?.orders || []).map((order) => {
-            const status = order.shipping_status
-              ? formatStatus(order.shipping_status)
-              : "Pending";
+            const status = orderStatusLabel(order.shipping_status, order.payment_status);
             const items = Array.isArray(order.items) ? order.items : [];
             return {
               id: order.order_number || order.id,
@@ -1087,6 +1102,10 @@ function AccountDashboardContent() {
           </AccountPanel>
           )}
 
+          {displayedSection === "returns" && (
+            <ReturnRequestsPanel isGuest={isGuestMode} />
+          )}
+
           {displayedSection === "wishlist" && (
             <AccountPanel>
               <div className="flex items-start justify-between gap-4">
@@ -1537,7 +1556,23 @@ function AccountDashboardContent() {
             <>
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  ["ORDER STATUS", orderDetails.shipping_status],
+                  ["ORDER STATUS", (() => {
+                    const derived = deriveTracking({
+                      shippingStatus: orderDetails.shipping_status,
+                      paymentStatus: orderDetails.payment_status,
+                      timeline: orderDetails.timeline,
+                      trackingEvents: orderDetails.tracking_events,
+                      shipment: orderDetails.shipment,
+                    });
+                    return (
+                      <>
+                        {derived.currentEmoji && (
+                          <span aria-hidden="true" className="mr-1.5">{derived.currentEmoji}</span>
+                        )}
+                        {derived.headline}
+                      </>
+                    );
+                  })()],
                   ["PAYMENT STATUS", orderDetails.payment_status],
                   ["ORDER TOTAL", formatPrice(orderDetails.total_amount)],
                 ].map(([label, value]) => (
@@ -1549,7 +1584,7 @@ function AccountDashboardContent() {
                       {label}
                     </p>
                     <p className="mt-1 font-sans text-sm font-semibold text-[#21130D]">
-                      {label === "ORDER TOTAL" ? value : formatStatus(value)}
+                      {label === "ORDER STATUS" || label === "ORDER TOTAL" ? value : formatStatus(value)}
                     </p>
                   </div>
                 ))}
@@ -1624,8 +1659,19 @@ function AccountDashboardContent() {
                 trackingEvents={orderDetails.tracking_events}
                 shipment={orderDetails.shipment}
                 currentStatus={orderDetails.shipping_status}
+                paymentStatus={orderDetails.payment_status}
+                carrier={orderDetails.shipping_carrier}
+                serviceName={orderDetails.shipping_service_name}
               />
-              <div className="mt-5 flex justify-end">
+              <div className="mt-5 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+                {orderDetails.shipping_status === "DELIVERED" && (
+                  <Link
+                    href={`/return-exchange?order=${encodeURIComponent(orderDetails.order_number || selectedOrder?.orderNumber || "")}`}
+                    className="inline-flex min-h-11 w-full items-center justify-center border border-[#21130D] px-5 font-sans text-[11px] font-bold tracking-[0.14em] text-[#21130D] transition-colors hover:bg-[#F5EBDD] sm:w-auto"
+                  >
+                    RETURN / EXCHANGE
+                  </Link>
+                )}
                 <DownloadInvoiceButton
                   orderId={orderDetails.id || selectedOrder?.orderId}
                   orderNumber={orderDetails.order_number || selectedOrder?.orderNumber}

@@ -25,3 +25,17 @@ test("no TSRTC, Bus Cargo or coming-soon row is ever produced", () => {
 test("unknown services are not invented", () => {
   assert.deepEqual(groupDeliveryServices([svc("MYSTERY")]), []);
 });
+
+test("retired services are never grouped or shown", () => {
+  const retired = ["DELHIVERY_AIR", "DELHIVERY_STANDARD", "DTDC_SURFACE", "DTDC_AIR", "TSRTC_CARGO"];
+  assert.deepEqual(groupDeliveryServices(retired.map(svc)), []);
+  const mixed = groupDeliveryServices(
+    [...retired, "DELHIVERY_SURFACE", "DTDC_STANDARD", "RAPIDO_LOCAL"].map(svc),
+  );
+  assert.deepEqual(
+    mixed.flatMap((g) => g.items.map((i) => i.service)),
+    ["DELHIVERY_SURFACE", "DTDC_STANDARD", "RAPIDO_LOCAL"],
+  );
+  assert.ok(mixed.every((g) => g.items.length > 0));
+  assert.ok(!mixed.some((g) => g.id === "air"));
+});

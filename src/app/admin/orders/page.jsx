@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
 import { FiEye } from "react-icons/fi";
@@ -111,6 +111,9 @@ export default function OrdersPage() {
   const [selectedError, setSelectedError] = useState("");
   const [shippingAction, setShippingAction] = useState("");
   const [processingReason, setProcessingReason] = useState("");
+  const [processingBusy, setProcessingBusy] = useState(false);
+  const [processingError, setProcessingError] = useState("");
+  const processingInFlight = useRef(false);
   const [serviceability, setServiceability] = useState(null);
   const [pickupDate, setPickupDate] = useState("");
   const [pickupTime, setPickupTime] = useState("");
@@ -156,6 +159,7 @@ export default function OrdersPage() {
     setServiceability(null);
     setLabelUrl("");
     setProcessingReason("");
+    setProcessingError("");
     setResolutionAwb("");
     setResolutionConfirmedNotCreated(false);
     setResolutionReason("");
@@ -163,23 +167,33 @@ export default function OrdersPage() {
   };
 
   const updateStatus = async (value) => {
+    // One request at a time: repeated clicks are ignored until it settles.
+    if (processingInFlight.current) return;
+    processingInFlight.current = true;
+    setProcessingBusy(true);
+    setProcessingError("");
     try {
-      await apiRequest(`admin/orders/${selected.id}/status`, {
+      const response = await apiRequest(`admin/orders/${selected.id}/status`, {
         method: "PATCH",
-        body: { shipping_status: value, reason: processingReason },
+        body: { shipping_status: value, reason: processingReason.trim() },
       });
-      const next = items.map((item) =>
-        item.orderNumber === selected.orderNumber
-          ? { ...item, status: value, shippingStatus: value }
-          : item,
-      );
-      setItems(next);
+      const order = response.data?.order;
+      if (!order || order.shipping_status !== value) {
+        throw new Error("The server did not confirm the status change. Reload the order to check.");
+      }
+      const mapped = mapAdminOrder(order);
+      setSelected((current) => (current?.id === order.id ? { ...current, ...mapped } : current));
+      setItems((current) => current.map((item) => (item.id === order.id ? { ...item, ...mapped } : item)));
       setProcessingReason("");
-      await loadOrderDetails(selected.id);
       window.dispatchEvent(new Event("sgs-orders-updated"));
-      toast.success("Order status updated");
+      toast.success("Order marked as processing.");
     } catch (error) {
-      toast.error(error.message || "Unable to update order status");
+      const message = error.message || "Unable to update order status";
+      setProcessingError(message);
+      toast.error(message);
+    } finally {
+      processingInFlight.current = false;
+      setProcessingBusy(false);
     }
   };
 
@@ -299,6 +313,23 @@ export default function OrdersPage() {
       toast.success("Delivery status updated");
     } catch (error) {
       toast.error(error.message || "Unable to update delivery status");
+    } finally {
+      setShippingAction("");
+    }
+  };
+  const recordDeliveryFailed = async () => {
+    setShippingAction("manual-delivery");
+    try {
+      await apiRequest(`admin/orders/${selected.id}/status`, {
+        method: "PATCH",
+        body: { delivery_event: "DELIVERY_FAILED", reason: manualDeliveryReason },
+      });
+      setManualDeliveryReason("");
+      await loadOrderDetails(selected.id);
+      window.dispatchEvent(new Event("sgs-orders-updated"));
+      toast.success("Failed delivery recorded");
+    } catch (error) {
+      toast.error(error.message || "Unable to record the failed delivery");
     } finally {
       setShippingAction("");
     }
@@ -748,27 +779,52 @@ export default function OrdersPage() {
                 {selected.status === "CONFIRMED" &&
                   selected.paymentStatus === "PAID" &&
                   !selected.shipment && (
-                    <>
-                      <label className="mt-3 block text-xs font-semibold text-[#21130D]">
+                    <div className="mt-4 border-t border-[#F1ECE5] pt-4">
+                      <label htmlFor="processing-reason" className="block text-xs font-semibold text-[#21130D]">
                         Processing reason
-                        <input
-                          value={processingReason}
-                          onChange={(event) => setProcessingReason(event.target.value)}
-                          maxLength={500}
-                          placeholder="Reason for starting fulfillment"
-                          className="mt-2 min-h-10 w-full border border-[#E5D8C8] bg-white px-3"
-                        />
                       </label>
+                      <textarea
+                        id="processing-reason"
+                        value={processingReason}
+                        onChange={(event) => setProcessingReason(event.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        disabled={processingBusy}
+                        placeholder="e.g. Stock verified, packing started"
+                        className="mt-2 w-full resize-y border border-[#E5D8C8] bg-white px-3 py-2 text-sm text-[#21130D] outline-none focus:border-[#C99524] disabled:opacity-60"
+                      />
+                      <p className="mt-1 flex justify-between text-[10px] text-[#9A8B7E]">
+                        <span>At least 5 characters. Saved to the order history; no courier is booked.</span>
+                        <span>{processingReason.length}/500</span>
+                      </p>
+                      {processingError && (
+                        <p role="alert" className="mt-2 text-xs text-red-700">{processingError}</p>
+                      )}
                       <button
                         type="button"
-                        disabled={processingReason.trim().length < 5 || Boolean(shippingAction)}
+                        disabled={processingReason.trim().length < 5 || processingBusy}
+                        aria-busy={processingBusy}
                         onClick={() => updateStatus("PROCESSING")}
-                        className="mt-3 min-h-10 border border-[#C99524] px-3 text-xs font-bold disabled:opacity-50"
+                        className="mt-3 inline-flex min-h-10 items-center justify-center border border-[#21130D] bg-[#21130D] px-4 text-[11px] font-bold tracking-[0.12em] text-[#FCF8F2] hover:bg-[#C99524] hover:text-[#21130D] disabled:opacity-50"
                       >
-                        MARK AS PROCESSING
+                        {processingBusy ? "UPDATING…" : "MARK AS PROCESSING"}
                       </button>
-                    </>
+                    </div>
                   )}
+                {selected.status === "PROCESSING" && (() => {
+                  const entry = [...(selected.timeline || [])].reverse().find(
+                    (item) => item.status === "PROCESSING" && item.source === "ADMIN",
+                  );
+                  return entry ? (
+                    <div className="mt-4 border-t border-[#F1ECE5] pt-4 text-xs text-[#6B5A4E]" data-testid="processing-audit">
+                      <p className="font-semibold text-[#21130D]">Processing started</p>
+                      {entry.reason && <p className="mt-1">Reason: {entry.reason}</p>}
+                      <p className="mt-1">
+                        Recorded by admin on {formatDateTime(entry.event_timestamp || entry.created_at)}
+                      </p>
+                    </div>
+                  ) : null;
+                })()}
                 {selected.status === "CONFIRMED" &&
                   selected.paymentStatus === "PAID" &&
                   selected.shipment && (
@@ -820,6 +876,19 @@ export default function OrdersPage() {
                             {shippingAction === "manual-delivery" ? "UPDATING..." : label}
                           </button>
                         ))}
+                        {selected.status === "OUT_FOR_DELIVERY" && (
+                          <button
+                            type="button"
+                            disabled={
+                              manualDeliveryReason.trim().length < 5 ||
+                              Boolean(shippingAction)
+                            }
+                            onClick={recordDeliveryFailed}
+                            className="min-h-10 border border-[#C98A80] px-3 text-[10px] font-bold text-[#9A5147] disabled:opacity-50"
+                          >
+                            MARK DELIVERY FAILED
+                          </button>
+                        )}
                       </div>
                     </>
                   ) : (
@@ -1490,6 +1559,8 @@ export default function OrdersPage() {
               trackingEvents={selected.trackingEvents}
               shipment={selected.shipment}
               currentStatus={selected.shippingStatus}
+              paymentStatus={selected.paymentStatus}
+              serviceName={selected.shippingServiceName}
             />
             <div className="flex justify-end">
               <DownloadInvoiceButton

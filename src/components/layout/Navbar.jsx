@@ -383,6 +383,15 @@ export default function Navbar() {
                 CONTACT
                 <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
               </ScrollLink>
+
+              {/* RETURNS */}
+              <ScrollLink
+                href="/return-exchange"
+                className="group relative py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
+              >
+                RETURNS
+                <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
+              </ScrollLink>
             </nav>
 
             {/* =====================================================
@@ -604,6 +613,15 @@ export default function Navbar() {
                 className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
               >
                 <span>CONTACT</span>
+                <span className="text-[#C99524]">→</span>
+              </ScrollLink>
+
+              <ScrollLink
+                href="/return-exchange"
+                onClick={closeMobileMenu}
+                className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
+              >
+                <span>RETURN / EXCHANGE</span>
                 <span className="text-[#C99524]">→</span>
               </ScrollLink>
             </nav>

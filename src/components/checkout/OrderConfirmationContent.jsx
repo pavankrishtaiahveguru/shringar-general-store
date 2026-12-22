@@ -269,6 +269,9 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
               trackingEvents={order.tracking_events}
               shipment={order.shipment}
               currentStatus={order.shipping_status}
+              paymentStatus={order.payment_status}
+              carrier={order.shipping_carrier}
+              serviceName={order.shipping_service_name}
             />
 
             <div className="mt-6 flex justify-center">
