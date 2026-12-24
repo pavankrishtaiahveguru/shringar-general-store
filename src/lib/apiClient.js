@@ -197,8 +197,16 @@ export async function downloadDtdcLabel({ orderId, orderNumber }) {
   });
 }
 
-async function downloadDtdcPdf({ path, orderNumber }) {
-  if (!path) throw new ApiError("The DTDC label path is unavailable.");
+export async function downloadDelhiveryLabel({ orderId, orderNumber }) {
+  return downloadDtdcPdf({
+    path: `admin/orders/${encodeURIComponent(orderId)}/shipping/label/download`,
+    orderNumber,
+    carrierName: "Delhivery",
+  });
+}
+
+async function downloadDtdcPdf({ path, orderNumber, carrierName = "DTDC" }) {
+  if (!path) throw new ApiError(`The ${carrierName} label path is unavailable.`);
   let response;
   try {
     response = await fetch(
@@ -220,21 +228,21 @@ async function downloadDtdcPdf({ path, orderNumber }) {
       result = null;
     }
     throw new ApiError(
-      result?.message || "The DTDC label could not be downloaded.",
+      result?.message || `The ${carrierName} label could not be downloaded.`,
       response.status,
       result?.errors || [],
     );
   }
   const contentType = response.headers.get("content-type")?.split(";")[0].trim();
   if (contentType !== "application/pdf") {
-    throw new ApiError("The server returned an invalid DTDC label.", response.status);
+    throw new ApiError(`The server returned an invalid ${carrierName} label.`, response.status);
   }
   const blob = await response.blob();
-  if (!blob.size) throw new ApiError("The DTDC label is empty.", response.status);
+  if (!blob.size) throw new ApiError(`The ${carrierName} label is empty.`, response.status);
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = `DTDC-${orderNumber || "shipment"}-label.pdf`;
+  link.download = `${carrierName}-${orderNumber || "shipment"}-label.pdf`;
   document.body.appendChild(link);
   link.click();
   link.remove();

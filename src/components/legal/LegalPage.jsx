@@ -14,6 +14,8 @@ export default function LegalPage({
   sections,
   lastUpdated = "Last updated: November 30, 2026",
   notice = DEFAULT_NOTICE,
+  actions = null,
+  mobileToc = false,
 }) {
   const reduceMotion = useReducedMotionPreference();
 
@@ -40,9 +42,12 @@ export default function LegalPage({
           <p className="mx-auto mt-4 max-w-2xl font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7">
             {description}
           </p>
-          <p className="mt-4 font-sans text-[9px] font-medium tracking-[0.12em] text-[#9A8B7E]">
-            {lastUpdated}
-          </p>
+          {lastUpdated ? (
+            <p className="mt-4 font-sans text-[9px] font-medium tracking-[0.12em] text-[#9A8B7E]">
+              {lastUpdated}
+            </p>
+          ) : null}
+          {actions}
         </motion.div>
       </section>
 
@@ -71,6 +76,25 @@ export default function LegalPage({
         </aside>
 
         <div className="min-w-0">
+          {mobileToc && (
+            <details className="mb-8 border border-[#E5D8C8] bg-white lg:hidden">
+              <summary className="flex min-h-12 cursor-pointer items-center justify-between px-4 font-sans text-[10px] font-bold tracking-[0.2em] text-[#C99524]">
+                ON THIS PAGE
+              </summary>
+              <ul className="border-t border-[#E5D8C8] py-1">
+                {sections.map((section) => (
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      className="flex min-h-11 items-center px-4 font-sans text-xs text-[#6B5A4E] hover:text-[#C99524] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C99524]"
+                    >
+                      {section.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {notice && (
             <div className="mb-8 border-l-2 border-[#C99524] bg-[#F5EBDD]/70 px-4 py-4 sm:px-5">
               <p className="font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7">
@@ -100,16 +124,20 @@ export default function LegalPage({
                 >
                   {section.title}
                 </h2>
-                <div className="mt-3 max-w-3xl space-y-3">
-                  {section.paragraphs.map((paragraph, paragraphIndex) => (
-                    <p
-                      key={`${section.id}-${paragraphIndex}`}
-                      className="font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7"
-                    >
-                      {paragraph}
-                    </p>
-                  ))}
-                </div>
+                {section.content ? (
+                  <div className="mt-3 max-w-3xl">{section.content}</div>
+                ) : (
+                  <div className="mt-3 max-w-3xl space-y-3">
+                    {section.paragraphs.map((paragraph, paragraphIndex) => (
+                      <p
+                        key={`${section.id}-${paragraphIndex}`}
+                        className="font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm sm:leading-7"
+                      >
+                        {paragraph}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </motion.section>
             ))}
           </div>

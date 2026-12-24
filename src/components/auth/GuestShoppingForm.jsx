@@ -81,7 +81,9 @@ export default function GuestShoppingForm() {
       router.push(getSafeStorefrontRedirect(window.location.search));
     } catch (storageError) {
       console.error("Unable to start guest shopping.", storageError);
-      toast.error("Unable to save guest details. Please enable session storage.");
+      toast.error(
+        "Unable to save guest details. Please enable session storage.",
+      );
     } finally {
       submissionInProgress.current = false;
       setSubmitting(false);
@@ -107,8 +109,16 @@ export default function GuestShoppingForm() {
         <p className="mt-4 font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm">
           Enter your name and mobile number to continue shopping. Your details
           are used to manage your shopping session, process orders, and
-          coordinate delivery. You can clear your guest details anytime by
-          logging out.
+          coordinate delivery. When you log out, your{" "}
+          <span className="font-semibold text-[#3B2418]">
+            guest session and order history access are cleared
+          </span>
+          . Previous guest orders will no longer appear in your customer
+          account. However, the{" "}
+          <span className="font-semibold text-[#B58A2A]">
+            store administrator can still access your order records
+          </span>{" "}
+          for order management and support.
         </p>
 
         {sessionError && (

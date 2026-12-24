@@ -13,7 +13,6 @@ import Navbar from "@/components/layout/Navbar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import FloatingWhatsApp from "@/components/common/FloatingWhatsApp";
 import ScrollToTop from "@/components/common/ScrollToTop";
-import StorefrontNotice from "@/components/common/StorefrontNotice";
 import PageTransition from "@/components/common/PageTransition";
 
 const reducedMotion =
@@ -22,8 +21,11 @@ const reducedMotion =
 export default function StorefrontShell({ children }) {
   const pathname = usePathname();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  // The maintenance page is a standalone page: no shop navigation, cart, wishlist,
+  // or any provider that would call the (blocked) storefront API.
+  const isMaintenance = pathname === "/maintenance" || pathname === "/maintenance-preview";
 
-  if (isAdmin) {
+  if (isAdmin || isMaintenance) {
     return (
       <MotionConfig reducedMotion={reducedMotion}>
         <>
@@ -45,7 +47,6 @@ export default function StorefrontShell({ children }) {
                   <Toaster position="top-right" />
                   <ScrollToTop />
                   <PageTransition />
-                  <StorefrontNotice />
                   <Navbar />
                   <main className="flex-1 flex flex-col">{children}</main>
                   <Footer />

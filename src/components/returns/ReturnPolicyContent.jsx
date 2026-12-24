@@ -1,10 +1,30 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import LegalPage from "@/components/legal/LegalPage";
+import { SectionBody } from "@/components/returns/PolicyDocument";
 import { apiRequest } from "@/lib/apiClient";
+import { buildPolicySections, isValidDate } from "@/lib/policyContent";
+import { formatDate } from "@/lib/returnExchange";
 
-function buildSections(policy) {
+const cta =
+  "inline-flex min-h-12 items-center justify-center px-6 font-sans text-[10px] font-bold tracking-[0.17em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]";
+
+function Actions() {
+  return (
+    <div className="mx-auto mt-6 flex w-full max-w-md flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center">
+      <Link href="/return" className={`${cta} bg-[#21130D] text-[#FCF8F2] hover:bg-[#C99524] hover:text-[#21130D]`}>
+        REQUEST A RETURN
+      </Link>
+      <Link href="/exchange" className={`${cta} border border-[#21130D] text-[#21130D] hover:bg-[#21130D] hover:text-[#FCF8F2]`}>
+        REQUEST AN EXCHANGE
+      </Link>
+    </div>
+  );
+}
+
+export function policySectionsFor(policy) {
   if (!policy) {
     return [
       {
@@ -16,35 +36,18 @@ function buildSections(policy) {
       },
     ];
   }
-  const sections = [];
-  if (policy.policy_text) {
-    sections.push({
-      id: "policy",
-      title: "Return & Exchange Policy",
-      paragraphs: policy.policy_text.split(/\n{2,}/).filter(Boolean),
-    });
-  }
-  const terms = [];
-  if (policy.return_window_days) terms.push(`Returns can be requested within ${policy.return_window_days} days of delivery.`);
-  if (policy.exchange_window_days) terms.push(`Exchanges can be requested within ${policy.exchange_window_days} days of delivery.`);
-  if (policy.reverse_shipping_payer === "CUSTOMER") terms.push("Return shipping is paid by the customer.");
-  if (policy.reverse_shipping_payer === "STORE") terms.push("Return shipping is paid by the store.");
-  if (policy.refund_includes_shipping === true) terms.push("Original shipping charges are refunded.");
-  if (policy.refund_includes_shipping === false) terms.push("Original shipping charges are not refunded.");
-  if (terms.length) sections.push({ id: "terms", title: "Key terms", paragraphs: terms });
-  if (policy.excluded_notes) {
-    sections.push({
-      id: "exclusions",
-      title: "Exclusions",
-      paragraphs: policy.excluded_notes.split(/\n{2,}/).filter(Boolean),
-    });
-  }
-  sections.push({
-    id: "version",
-    title: "Policy version",
-    paragraphs: [`Version ${policy.version}. Each request keeps a copy of the policy that applied when it was submitted.`],
-  });
-  return sections;
+  return buildPolicySections(policy).map((section) => ({
+    id: section.id,
+    title: section.title,
+    content: <SectionBody section={section} policy={policy} />,
+  }));
+}
+
+export function policyMeta(policy) {
+  if (!policy) return "";
+  const parts = [`Version ${policy.version}`];
+  if (isValidDate(policy.published_at)) parts.push(`Effective ${formatDate(policy.published_at)}`);
+  return parts.join(" · ");
 }
 
 export default function ReturnPolicyContent() {
@@ -66,10 +69,16 @@ export default function ReturnPolicyContent() {
   return (
     <LegalPage
       title="Return Policy"
-      description={state.error ? "We couldn't load the policy right now. Please try again shortly." : "How returns and exchanges work at Shringar General Store."}
-      sections={buildSections(state.policy)}
-      lastUpdated={state.policy?.published_at ? `Version ${state.policy.version}` : ""}
+      description={
+        state.error
+          ? "We couldn't load the policy right now. Please try again shortly."
+          : "How returns, exchanges and wrong or damaged item claims work at Shringar General Store. Every request is reviewed by our team."
+      }
+      sections={policySectionsFor(state.policy)}
+      lastUpdated={policyMeta(state.policy)}
       notice={null}
+      mobileToc
+      actions={state.policy ? <Actions /> : null}
     />
   );
 }

@@ -8,7 +8,7 @@ import AdminBreadcrumbs from "@/components/admin/layout/AdminBreadcrumbs";
 import AdminModal from "@/components/admin/common/AdminModal";
 import AdminTable, { AdminSearch, StatusBadge } from "@/components/admin/common/AdminTable";
 import { Select } from "@/components/admin/common/AdminFormControls";
-import { apiRequest, downloadDtdcLabel } from "@/lib/apiClient";
+import { apiRequest, downloadDelhiveryLabel, downloadDtdcLabel } from "@/lib/apiClient";
 import OrderTimeline from "@/components/orders/OrderTimeline";
 import DownloadInvoiceButton from "@/components/orders/DownloadInvoiceButton";
 
@@ -114,11 +114,11 @@ export default function OrdersPage() {
   const [processingBusy, setProcessingBusy] = useState(false);
   const [processingError, setProcessingError] = useState("");
   const processingInFlight = useRef(false);
+  const failedAttemptKey = useRef(null);
   const [serviceability, setServiceability] = useState(null);
   const [pickupDate, setPickupDate] = useState("");
   const [pickupTime, setPickupTime] = useState("");
   const [manualDeliveryReason, setManualDeliveryReason] = useState("");
-  const [labelUrl, setLabelUrl] = useState("");
   const [resolutionAwb, setResolutionAwb] = useState("");
   const [resolutionConfirmedNotCreated, setResolutionConfirmedNotCreated] = useState(false);
   const [dtdcLength, setDtdcLength] = useState("");
@@ -157,7 +157,6 @@ export default function OrdersPage() {
     setSelected(item);
     setSelectedError("");
     setServiceability(null);
-    setLabelUrl("");
     setProcessingReason("");
     setProcessingError("");
     setResolutionAwb("");
@@ -211,12 +210,16 @@ export default function OrdersPage() {
           : `admin/orders/${selected.id}/shipping/serviceability`,
         { method: "POST", body: {} },
       );
-      setServiceability(response.data?.serviceability || null);
-      toast.success(
-        response.data?.serviceability?.serviceable
-          ? `${isDtdc ? "DTDC" : "Delhivery"} prepaid service is available.`
-          : `${isDtdc ? "DTDC" : "Delhivery"} prepaid service is unavailable for this pincode.`,
-      );
+      const result = response.data?.serviceability || null;
+      setServiceability(result);
+      const partner = isDtdc ? "DTDC" : "Delhivery";
+      if (!result?.serviceable) {
+        toast.error(result?.reason || `${partner} prepaid service is unavailable for this pincode.`);
+      } else if (!isDtdc && result.ready_to_book === false) {
+        toast.error(result.blockers?.[0] || "Delhivery cannot book this order yet.");
+      } else {
+        toast.success(`${partner} prepaid service is available.`);
+      }
     } catch (error) {
       toast.error(error.message || "Unable to check serviceability.");
     } finally {
@@ -228,20 +231,14 @@ export default function OrdersPage() {
     setShippingAction(action);
     setSelectedError("");
     try {
-      const response = await apiRequest(path, options);
-      if (action === "label") {
-        setLabelUrl(response.data?.label?.label_url || "");
-      } else {
-        await loadOrderDetails(selected.id);
-      }
+      await apiRequest(path, options);
+      await loadOrderDetails(selected.id);
       toast.success(
         action === "manifest"
           ? "Delhivery shipment created."
-          : action === "label"
-              ? "Shipping label is ready."
-              : action === "resolve"
-                ? "Shipment outcome reconciled."
-                : "Pickup request submitted.",
+          : action === "resolve"
+            ? "Shipment outcome reconciled."
+            : "Pickup request submitted.",
       );
     } catch (error) {
       toast.error(error.message || "Unable to complete the shipping action.");
@@ -297,8 +294,9 @@ export default function OrdersPage() {
   ];
   const manualStatusOrder = ["PROCESSING", "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"];
   const manualStatusIndex = manualStatusOrder.indexOf(selected?.status);
+  // Only the next step is offered: the backend enforces the same sequence.
   const manualDeliveryOptions = manualDeliverySteps.filter(
-    ([value]) => manualStatusOrder.indexOf(value) > manualStatusIndex,
+    ([value]) => manualStatusOrder.indexOf(value) === manualStatusIndex + 1,
   );
   const updateManualDelivery = async (value) => {
     setShippingAction("manual-delivery");
@@ -307,10 +305,14 @@ export default function OrdersPage() {
         method: "PATCH",
         body: { shipping_status: value, reason: manualDeliveryReason },
       });
+      // The backend confirmed the change: report success even if the
+      // follow-up refresh fails, so a saved update is never shown as an error.
       setManualDeliveryReason("");
-      await loadOrderDetails(selected.id);
-      window.dispatchEvent(new Event("sgs-orders-updated"));
       toast.success("Delivery status updated");
+      window.dispatchEvent(new Event("sgs-orders-updated"));
+      await loadOrderDetails(selected.id).catch(() => {
+        toast.error("Saved, but the order could not be refreshed. Reopen the order.");
+      });
     } catch (error) {
       toast.error(error.message || "Unable to update delivery status");
     } finally {
@@ -318,16 +320,29 @@ export default function OrdersPage() {
     }
   };
   const recordDeliveryFailed = async () => {
+    if (shippingAction) return;
+    // One key per attempt, reused if the request is retried after an error.
+    failedAttemptKey.current ||= crypto.randomUUID();
     setShippingAction("manual-delivery");
     try {
       await apiRequest(`admin/orders/${selected.id}/status`, {
         method: "PATCH",
-        body: { delivery_event: "DELIVERY_FAILED", reason: manualDeliveryReason },
+        body: {
+          delivery_event: "DELIVERY_FAILED",
+          reason: manualDeliveryReason,
+          attempt_key: failedAttemptKey.current,
+        },
       });
+      // The attempt is saved: the next failure is a new attempt.
+      failedAttemptKey.current = null;
+      // The backend confirmed the change: report success even if the
+      // follow-up refresh fails, so a saved update is never shown as an error.
       setManualDeliveryReason("");
-      await loadOrderDetails(selected.id);
-      window.dispatchEvent(new Event("sgs-orders-updated"));
       toast.success("Failed delivery recorded");
+      window.dispatchEvent(new Event("sgs-orders-updated"));
+      await loadOrderDetails(selected.id).catch(() => {
+        toast.error("Saved, but the order could not be refreshed. Reopen the order.");
+      });
     } catch (error) {
       toast.error(error.message || "Unable to record the failed delivery");
     } finally {
@@ -342,7 +357,6 @@ export default function OrdersPage() {
     ? "Not recorded"
     : formatCurrency(Number(capturedPayment.gateway_amount_paise) / 100);
   const trackingUrl = safeHttpUrl(selected?.shipment?.tracking_url);
-  const labelDownloadUrl = safeHttpUrl(labelUrl);
   const itemCount = Array.isArray(selected?.items) ? selected.items.length : 0;
   const unitCount = Array.isArray(selected?.items)
     ? selected.items.reduce((total, item) => total + Number(item.quantity || 0), 0)
@@ -886,7 +900,7 @@ export default function OrdersPage() {
                             onClick={recordDeliveryFailed}
                             className="min-h-10 border border-[#C98A80] px-3 text-[10px] font-bold text-[#9A5147] disabled:opacity-50"
                           >
-                            MARK DELIVERY FAILED
+                            {shippingAction === "manual-delivery" ? "UPDATING..." : "MARK DELIVERY FAILED"}
                           </button>
                         )}
                       </div>
@@ -952,6 +966,43 @@ export default function OrdersPage() {
                 </div>
               </div>
 
+              {carrierKind === "DELHIVERY" && serviceability?.serviceable && (
+                <div
+                  role="status"
+                  className="mt-3 border border-[#E5D8C8] bg-[#FFFCF5] p-3 text-xs text-[#6B5A4E]"
+                >
+                  <p>
+                    Shipping charge (Surface, {Number(serviceability.package_weight_grams || 0)} g):{" "}
+                    <strong className="text-[#21130D]">
+                      {serviceability.rate?.available
+                        ? `₹${serviceability.rate.amount} (approximate, from Delhivery)`
+                        : "unavailable"}
+                    </strong>
+                  </p>
+                  {serviceability.ready_to_book === true && (
+                    <p className="mt-1 font-semibold text-[#2F6B3B]">
+                      All checks passed. You can create the shipment.
+                    </p>
+                  )}
+                  {serviceability.ready_to_book === false && serviceability.blockers?.length > 0 && (
+                    <ul className="mt-1 list-disc pl-4 text-[#7F3E35]">
+                      {serviceability.blockers.map((blocker) => (
+                        <li key={blocker}>{blocker}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              {carrierKind === "DELHIVERY" && selected.shipment?.creation_status && (
+                <p className="mt-3 text-xs text-[#6B5A4E]" role="status">
+                  {{
+                    CREATED: "Delhivery confirmed this shipment. The AWB below is the one Delhivery returned.",
+                    IN_PROGRESS: "A booking request is in progress. Wait for it to finish; do not click Create again.",
+                    UNKNOWN: "Delhivery did not confirm the booking. Do not create it again: check the Delhivery panel and reconcile below.",
+                    FAILED: "Delhivery refused the booking, so no shipment exists. Fix the cause shown below, check serviceability, then create it again.",
+                  }[selected.shipment.creation_status] || ""}
+                </p>
+              )}
               {selected.shipment ? (
                 <div className="mt-4 grid gap-3 border-t border-[#E5D8C8] pt-4 sm:grid-cols-2 lg:grid-cols-3">
                   {[
@@ -1052,7 +1103,8 @@ export default function OrdersPage() {
                   carrierKind === "DELHIVERY" &&
                   (!selected.shipment ||
                     selected.shipment.creation_status === "FAILED") &&
-                  serviceability?.serviceable && (
+                  serviceability?.serviceable &&
+                  serviceability?.ready_to_book === true && (
                     <button
                       type="button"
                       disabled={Boolean(shippingAction)}
@@ -1066,7 +1118,7 @@ export default function OrdersPage() {
                       className="min-h-10 border border-[#C99524] px-3 text-[10px] font-bold disabled:opacity-50"
                     >
                       {shippingAction === "manifest"
-                        ? "CREATING..."
+                        ? "CREATING SHIPMENT..."
                         : "CREATE SHIPMENT"}
                     </button>
                   )}
@@ -1076,17 +1128,28 @@ export default function OrdersPage() {
                     <button
                       type="button"
                       disabled={Boolean(shippingAction)}
-                      onClick={() =>
-                        runShippingAction(
-                          "label",
-                          `admin/orders/${selected.id}/shipping/label`,
-                        )
-                      }
+                      onClick={async () => {
+                        setShippingAction("label");
+                        try {
+                          await downloadDelhiveryLabel({
+                            orderId: selected.id,
+                            orderNumber: selected.orderNumber,
+                          });
+                          toast.success("Delhivery shipping label downloaded.");
+                        } catch (downloadError) {
+                          toast.error(
+                            downloadError.message ||
+                              "The label could not be downloaded. Please try again.",
+                          );
+                        } finally {
+                          setShippingAction("");
+                        }
+                      }}
                       className="min-h-10 border border-[#D9C9B8] px-3 text-[10px] font-bold disabled:opacity-50"
                     >
                       {shippingAction === "label"
-                        ? "LOADING LABEL..."
-                        : "GET SHIPPING LABEL"}
+                        ? "DOWNLOADING LABEL..."
+                        : "DOWNLOAD SHIPPING LABEL"}
                     </button>
                   )}
                 {carrierKind === "DTDC" && (
@@ -1427,16 +1490,6 @@ export default function OrdersPage() {
                       : "SAVE RECONCILIATION"}
                   </button>
                 </div>
-              )}
-              {labelDownloadUrl && (
-                <a
-                  href={labelDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-block text-xs font-semibold text-[#8B681B] underline"
-                >
-                  Open PDF shipping label
-                </a>
               )}
               {carrierKind === "DELHIVERY" &&
                 selected.shipment?.creation_status === "CREATED" &&

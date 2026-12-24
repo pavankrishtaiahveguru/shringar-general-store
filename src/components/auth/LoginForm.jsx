@@ -211,6 +211,11 @@ export default function LoginForm() {
                 Don&apos;t have an account?{" "}
                 <Link
                   href="/signup"
+                  onClick={(event) => {
+                    // Keep the ?redirect= destination across login <-> sign up.
+                    event.preventDefault();
+                    router.push(`/signup${window.location.search}`);
+                  }}
                   className="font-semibold text-[#C99524] underline decoration-[#D9B76A] underline-offset-4 transition-colors hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                 >
                   Create one

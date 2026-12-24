@@ -18,6 +18,7 @@ import {
 import { apiRequest } from "@/lib/apiClient";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
+import { getSafeStorefrontRedirect } from "@/lib/navigation";
 
 const initialDetails = {
   name: "",
@@ -123,7 +124,7 @@ export default function SignupForm() {
         }
       }
       toast.success("Account created successfully");
-      router.push("/account");
+      router.push(getSafeStorefrontRedirect(window.location.search, "/account"));
       router.refresh();
       return true;
     } catch (error) {
@@ -242,6 +243,11 @@ export default function SignupForm() {
                 Already have an account?{" "}
                 <Link
                   href="/login"
+                  onClick={(event) => {
+                    // Keep the ?redirect= destination across login <-> sign up.
+                    event.preventDefault();
+                    router.push(`/login${window.location.search}`);
+                  }}
                   className="font-semibold text-[#C99524] underline decoration-[#D9B76A] underline-offset-4 transition-colors hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
                 >
                   Sign in

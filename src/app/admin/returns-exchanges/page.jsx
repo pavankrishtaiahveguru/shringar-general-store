@@ -4,13 +4,21 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import AdminBreadcrumbs from "@/components/admin/layout/AdminBreadcrumbs";
 import { Field, Input, Select, Textarea, Toggle } from "@/components/admin/common/AdminFormControls";
+import PolicyEditor from "@/components/returns/PolicyEditor";
 import RequestStatusBadge from "@/components/returns/RequestStatusBadge";
 import { ApiError, apiRequest, API_ORIGIN } from "@/lib/apiClient";
 import {
+  APPROVAL_LABELS,
+  CATEGORY_LABELS,
   COURIER_LABELS,
+  ISSUE_LABELS,
   REASON_LABELS,
+  REFUND_STAGE_LABELS,
   STATUS_LABELS,
-  formatDate,
+  TONE_CLASSES,
+  approvalTone,
+  formatDateTime,
+  formatDuration,
   formatMoney,
 } from "@/lib/returnExchange";
 
@@ -21,7 +29,8 @@ const solid =
 
 const STAT_CARDS = [
   ["total", "Total"],
-  ["pending", "Pending"],
+  ["pending", "Pending approval"],
+  ["overdue", "Overdue (24h SLA)"],
   ["approved", "Approved"],
   ["rejected", "Rejected"],
   ["pickup_pending", "Pickup pending"],
@@ -41,16 +50,41 @@ function errorText(error, fallback) {
   return error instanceof ApiError && error.message ? error.message : fallback;
 }
 
+const TABS = [
+  ["WRONG_DAMAGED", "Wrong / damaged claims"],
+  ["CUSTOMER_RETURN", "Customer returns"],
+  ["EXCHANGE", "Exchange requests"],
+  ["POLICY", "Policy"],
+];
+
+function ApprovalPill({ row }) {
+  const state = row.approval_state;
+  if (!state) return null;
+  const overdue = state === "OVERDUE";
+  return (
+    <span className={`inline-block border px-2 py-0.5 text-[10px] font-bold tracking-[0.1em] ${overdue ? TONE_CLASSES.danger : TONE_CLASSES[approvalTone(state)]}`}>
+      {(APPROVAL_LABELS[state] || state).toUpperCase()}
+    </span>
+  );
+}
+
+// Time left in the admin review SLA, or how long it has been overdue.
+function slaText(row) {
+  if (row.approval_overdue_seconds !== null && row.approval_overdue_seconds !== undefined) return `Overdue by ${formatDuration(row.approval_overdue_seconds)}`;
+  if (row.approval_remaining_seconds !== null && row.approval_remaining_seconds !== undefined) return `${formatDuration(row.approval_remaining_seconds)} left`;
+  return "—";
+}
+
 export default function AdminReturnsExchangesPage() {
-  const [tab, setTab] = useState("RETURN");
-  const [filters, setFilters] = useState({ status: "", courier: "", from: "", to: "", search: "" });
+  const [tab, setTab] = useState("WRONG_DAMAGED");
+  const [filters, setFilters] = useState({ status: "", courier: "", from: "", to: "", search: "", overdue: "" });
   const [page, setPage] = useState(1);
   const [list, setList] = useState({ loading: true, requests: [], total: 0, stats: null, error: "" });
   const [selected, setSelected] = useState(null);
 
   const load = useCallback(async () => {
     if (tab === "POLICY") return;
-    const query = new URLSearchParams({ type: tab, page: String(page), limit: "20" });
+    const query = new URLSearchParams({ category: tab, page: String(page), limit: "20" });
     Object.entries(filters).forEach(([key, value]) => value && query.set(key, value));
     try {
       const response = await apiRequest(`admin/returns?${query}`, { cache: "no-store" });
@@ -70,7 +104,7 @@ export default function AdminReturnsExchangesPage() {
       <h1 className="font-heading text-3xl text-[#21130D]">Returns & Exchanges</h1>
 
       <div role="tablist" className="mt-5 flex flex-wrap gap-2">
-        {[["RETURN", "Return orders"], ["EXCHANGE", "Exchange orders"], ["POLICY", "Policy"]].map(([id, label]) => (
+        {TABS.map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -102,7 +136,7 @@ export default function AdminReturnsExchangesPage() {
             </dl>
           )}
 
-          <form className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" onSubmit={(event) => event.preventDefault()}>
+          <form className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" onSubmit={(event) => event.preventDefault()}>
             <Input
               aria-label="Search"
               placeholder="Reference, order, customer, phone"
@@ -119,14 +153,21 @@ export default function AdminReturnsExchangesPage() {
             </Select>
             <Input type="date" aria-label="From date" value={filters.from} onChange={(event) => { setPage(1); setFilters({ ...filters, from: event.target.value }); }} />
             <Input type="date" aria-label="To date" value={filters.to} onChange={(event) => { setPage(1); setFilters({ ...filters, to: event.target.value }); }} />
+            {tab === "CUSTOMER_RETURN" && (
+              <Toggle
+                checked={filters.overdue === "true"}
+                onChange={(checked) => { setPage(1); setFilters({ ...filters, overdue: checked ? "true" : "" }); }}
+                label="Overdue only"
+              />
+            )}
           </form>
 
           {list.error && <p role="alert" className="mt-4 text-sm text-[#9A5147]">{list.error}</p>}
           <div className="mt-4 overflow-x-auto border border-[#E5D8C8] bg-white">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1200px] text-left text-sm">
               <thead className="bg-[#F5EBDD] text-[10px] font-bold tracking-[0.1em] text-[#6B5A4E]">
                 <tr>
-                  {["REFERENCE", "ORDER", "CUSTOMER", "PHONE", "TYPE", "PRODUCTS", "DATE", "STATUS", "COURIER", ""].map((head) => (
+                  {["REQUEST ID", "ORDER", "CUSTOMER", "PRODUCTS", "SUBMITTED", "CUSTOMER DEADLINE", "ADMIN DEADLINE", "STATUS", "TIME", ""].map((head) => (
                     <th key={head} className="px-3 py-3">{head}</th>
                   ))}
                 </tr>
@@ -138,16 +179,16 @@ export default function AdminReturnsExchangesPage() {
                   <tr><td colSpan={10} className="px-3 py-6 text-center text-[#6B5A4E]">No requests found.</td></tr>
                 ) : (
                   list.requests.map((row) => (
-                    <tr key={row.id} className="border-t border-[#E5D8C8]">
-                      <td className="px-3 py-3 font-semibold">{row.reference}</td>
+                    <tr key={row.id} className="border-t border-[#E5D8C8] align-top">
+                      <td className="px-3 py-3 font-semibold">{row.reference}<span className="block text-[10px] font-normal text-[#9A8B7E]">{ISSUE_LABELS[row.issue_type] || CATEGORY_LABELS[row.category]}</span></td>
                       <td className="px-3 py-3">{row.order_number}</td>
-                      <td className="px-3 py-3">{row.customer_name}</td>
-                      <td className="px-3 py-3">{row.customer_phone}</td>
-                      <td className="px-3 py-3">{row.type === "EXCHANGE" ? "Exchange" : "Return"}</td>
+                      <td className="px-3 py-3 text-xs">{row.customer_name}<span className="block">{row.customer_phone}</span><span className="block break-all">{row.customer_email}</span></td>
                       <td className="px-3 py-3 text-xs">{row.products.join(", ")}</td>
-                      <td className="px-3 py-3">{formatDate(row.requested_at)}</td>
-                      <td className="px-3 py-3"><RequestStatusBadge status={row.status} /></td>
-                      <td className="px-3 py-3">{row.courier ? COURIER_LABELS[row.courier] : "—"}</td>
+                      <td className="px-3 py-3 text-xs">{formatDateTime(row.requested_at)}</td>
+                      <td className="px-3 py-3 text-xs">{row.customer_submission_deadline ? formatDateTime(row.customer_submission_deadline) : "—"}</td>
+                      <td className="px-3 py-3 text-xs">{row.admin_approval_deadline ? formatDateTime(row.admin_approval_deadline) : "—"}</td>
+                      <td className="space-y-1 px-3 py-3"><RequestStatusBadge status={row.status} /><br /><ApprovalPill row={row} /></td>
+                      <td className={`px-3 py-3 text-xs ${row.approval_state === "OVERDUE" ? "font-bold text-[#9A5147]" : ""}`}>{slaText(row)}</td>
                       <td className="px-3 py-3"><button className={button} onClick={() => setSelected(row.id)}>VIEW</button></td>
                     </tr>
                   ))
@@ -175,8 +216,10 @@ function Detail({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [shipment, setShipment] = useState({ carrier: "RAPIDO", tracking_number: "", instructions: "" });
-  const [refundRupees, setRefundRupees] = useState("");
   const [confirmRefund, setConfirmRefund] = useState(false);
+  const [transportRupees, setTransportRupees] = useState("");
+  const [transportReason, setTransportReason] = useState("");
+  const [correction, setCorrection] = useState({ rupees: "", reason: "" });
 
   const load = useCallback(async () => {
     try {
@@ -218,7 +261,11 @@ function Detail({ id, onClose, onChanged }) {
 
   const status = request.status;
   const next = request.allowed_next || [];
-  const defaultRefund = request.items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0);
+  const calc = request.refund_calculation;
+  const calcReady = calc?.status === "COMPUTED";
+  const isReturn = request.request_type === "RETURN";
+  const claim = request.request_category === "WRONG_DAMAGED";
+  const money = (paise) => (paise === null || paise === undefined ? "—" : formatMoney(paise / 100));
   const noteValue = note.trim();
 
   return (
@@ -226,10 +273,29 @@ function Detail({ id, onClose, onChanged }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-heading text-2xl">{request.reference}</h2>
-          <p className="text-xs text-[#6B5A4E]">Order {request.order_number} · {request.request_type === "EXCHANGE" ? "Exchange" : "Return"} · {formatDate(request.requested_at)}</p>
+          <p className="text-xs text-[#6B5A4E]">Order {request.order_number} · {CATEGORY_LABELS[request.request_category] || (request.request_type === "EXCHANGE" ? "Exchange" : "Return")}{request.issue_type ? ` · ${ISSUE_LABELS[request.issue_type]}` : ""}</p>
         </div>
-        <div className="flex items-center gap-3"><RequestStatusBadge status={status} /><button className={button} onClick={onClose}>CLOSE PANEL</button></div>
+        <div className="flex items-center gap-3"><RequestStatusBadge status={status} /><ApprovalPill row={request} /><button className={button} onClick={onClose}>CLOSE PANEL</button></div>
       </div>
+
+      <dl className="mt-4 grid gap-x-6 gap-y-2 border border-[#E5D8C8] bg-[#FCF8F2] p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">SUBMITTED</dt><dd>{formatDateTime(request.requested_at)}</dd></div>
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">CUSTOMER SUBMISSION DEADLINE</dt><dd>{request.customer_submission_deadline ? formatDateTime(request.customer_submission_deadline) : "None set"}{request.customer_window_remaining_seconds === 0 && request.customer_submission_deadline ? " (closed to new customer requests)" : ""}</dd></div>
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">ADMIN APPROVAL DEADLINE</dt><dd>{request.admin_approval_deadline ? formatDateTime(request.admin_approval_deadline) : "No SLA for this request type"}</dd></div>
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">REVIEW TIME</dt><dd className={request.approval_state === "OVERDUE" ? "font-bold text-[#9A5147]" : ""}>{slaText(request)}</dd></div>
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">DECISION</dt><dd>{request.admin_decision_at ? formatDateTime(request.admin_decision_at) : "Not decided yet"}</dd></div>
+        <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">DECISION REASON</dt><dd className="break-words">{request.admin_decision_reason || "—"}</dd></div>
+      </dl>
+      {status === "REQUESTED" && (
+        <p className="mt-3 text-xs text-[#6B5A4E]">
+          You can approve or reject this request at any time, including after the customer&apos;s submission window or the 24-hour review target. Nothing is decided automatically.
+        </p>
+      )}
+      {request.email_unavailable && (
+        <p role="alert" className="mt-3 rounded-control border border-[#E6D5A9] bg-[#FBF5E6] p-3 text-xs text-[#6B5A4E]">
+          No verified customer email is on file for this order, so email updates could not be sent. Contact the customer by phone.
+        </p>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="space-y-3 text-sm">
@@ -256,8 +322,22 @@ function Detail({ id, onClose, onChanged }) {
             ))}
           </ul>
           <p>Reason: {REASON_LABELS[request.reason_code] || request.reason_code}</p>
-          {request.comments && <p className="break-words">Comments: {request.comments}</p>}
+          {request.comments && <p className="break-words">{claim ? "Issue description" : "Comments"}: {request.comments}</p>}
           <p className="text-xs text-[#9A8B7E]">Customer photos: not collected (no private upload store yet).</p>
+          {isReturn && calc && (
+            <div className="space-y-1 border border-[#E5D8C8] p-3 text-xs">
+              <h3 className="text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">REFUND BREAKDOWN</h3>
+              <p>Original item price: {money(calc.original_item_paise)}</p>
+              <p>Allocated discount: {money(calc.allocated_discount_paise)}</p>
+              <p>Refundable item amount: {money(calc.refundable_item_paise)}</p>
+              <p>Return transport paid by: {calc.transport_payer === "STORE" ? "SGS (approved claim)" : "Customer (deducted from the refund)"}</p>
+              {request.transport_charge_paise !== null && <p>Recorded return transport charge: {money(request.transport_charge_paise)}{request.transport_charge_recorded_at ? ` · recorded ${formatDateTime(request.transport_charge_recorded_at)}` : ""}{request.transport_charge_reason ? ` · ${request.transport_charge_reason}` : ""}</p>}
+              <p>Customer transport deduction: {calc.status === "COMPUTED" ? money(calc.customer_transport_deduction_paise) : "—"}</p>
+              <p className="font-bold">Final refund: {calc.status === "COMPUTED" ? money(calc.final_refund_paise) : "Not calculated"}</p>
+              {calc.status !== "COMPUTED" && <p className="text-[#9A5147]">{calc.reason}</p>}
+              <p className="text-[#9A8B7E]">Refund status: {REFUND_STAGE_LABELS[request.refund_stage] || "Not started"}</p>
+            </div>
+          )}
           <h3 className="pt-2 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">POLICY AT REQUEST TIME</h3>
           <p className="text-xs">
             Version {request.policy_snapshot?.version ?? "?"}
@@ -285,7 +365,7 @@ function Detail({ id, onClose, onChanged }) {
           </Field>
 
           {status === "REQUESTED" && (
-            <p className="text-xs text-[#6B5A4E]">The customer used the quick form, so every eligible unit of the order is attached. Review the items and quantities on the left before approving.</p>
+            <p className="text-xs text-[#6B5A4E]">Review the items, quantities and the customer&apos;s description on the left before deciding. A reason is required to reject.</p>
           )}
           {status === "REQUESTED" && (
             <div className="flex flex-wrap gap-2">
@@ -325,19 +405,83 @@ function Detail({ id, onClose, onChanged }) {
             </div>
           )}
 
+          {isReturn && ["APPROVED", "RETURN_PICKUP_PENDING", "RETURN_PICKUP_FAILED", "RETURN_IN_TRANSIT", "RETURN_RECEIVED", "INSPECTION_PENDING", "INSPECTION_APPROVED", "REFUND_PENDING"].includes(status) && (
+            <div className="space-y-2 border border-[#E5D8C8] p-3">
+              {request.transport_charge_paise !== null ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-[#6B5A4E]">Current return transport charge: <strong>{money(request.transport_charge_paise)}</strong>. Only this latest amount is used in the refund.</p>
+                  {request.transport_charge_history?.length > 0 && (
+                    <ol aria-label="Transport charge history" className="space-y-1 border-l border-[#E5D8C8] pl-3 text-xs">
+                      {request.transport_charge_history.map((entry) => (
+                        <li key={entry.sequence}>
+                          <span className="font-semibold">{entry.kind === "RECORDED" ? "Recorded" : "Corrected"} {entry.kind === "CORRECTED" ? `${money(entry.previous_amount_paise)} → ` : ""}{money(entry.amount_paise)}</span>
+                          {entry.reason ? ` · ${entry.reason}` : ""}
+                          <span className="block text-[#9A8B7E]">{formatDateTime(entry.created_at)} · admin {String(entry.admin_id || "").slice(0, 8)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {request.transport_charge_correctable ? (
+                    <div className="space-y-2 border-t border-[#E5D8C8] pt-2">
+                      <Field label="Corrected charge (₹)"><Input inputMode="decimal" value={correction.rupees} onChange={(event) => setCorrection({ ...correction, rupees: event.target.value })} /></Field>
+                      <Field label="Reason for the correction (required)"><Input value={correction.reason} maxLength={500} onChange={(event) => setCorrection({ ...correction, reason: event.target.value })} /></Field>
+                      <button
+                        className={button}
+                        disabled={busy || !correction.rupees.trim() || correction.reason.trim().length < 3}
+                        onClick={() => {
+                          const rupees = Number(correction.rupees);
+                          if (!Number.isFinite(rupees) || rupees < 0) { toast.error("Enter a valid charge."); return; }
+                          act("transport-charge/correct", { amount_paise: Math.round(rupees * 100), expected_paise: request.transport_charge_paise, reason: correction.reason.trim() }, "Transport charge corrected.");
+                          setCorrection({ rupees: "", reason: "" });
+                        }}
+                      >
+                        CORRECT TRANSPORT CHARGE
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#9A8B7E]">{claim ? "Paid by SGS: not corrected here." : "The charge can no longer be corrected because the refund has started."}</p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs text-[#6B5A4E]">
+                    {claim
+                      ? "Approved claim: SGS pays the return transport and nothing is deducted from the customer. You may record the courier charge SGS paid, for your records."
+                      : "Enter the actual return courier charge from the courier's bill. It is deducted from the refund once, and the refund cannot start until it is recorded. A charge of ₹0 needs a reason."}
+                  </p>
+                  <Field label="Return transport charge (₹)"><Input inputMode="decimal" value={transportRupees} onChange={(event) => setTransportRupees(event.target.value)} /></Field>
+                  <Field label="Reason (required for ₹0)"><Input value={transportReason} maxLength={500} onChange={(event) => setTransportReason(event.target.value)} /></Field>
+                  <button
+                    className={button}
+                    disabled={busy || !transportRupees.trim()}
+                    onClick={() => {
+                      const rupees = Number(transportRupees);
+                      if (!Number.isFinite(rupees) || rupees < 0) { toast.error("Enter a valid charge."); return; }
+                      if (!claim && rupees === 0 && transportReason.trim().length < 3) { toast.error("Give a reason to record ₹0."); return; }
+                      act("transport-charge", { amount_paise: Math.round(rupees * 100), reason: transportReason.trim() || undefined }, "Transport charge recorded.");
+                      setTransportRupees("");
+                      setTransportReason("");
+                    }}
+                  >
+                    RECORD TRANSPORT CHARGE
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {status === "REFUND_PENDING" && (
             <div className="space-y-3 border border-[#E5D8C8] p-3">
-              <p className="text-xs text-[#6B5A4E]">Refunds go to the original Razorpay payment. Items total {formatMoney(defaultRefund)}. Shipping is not refunded unless you enter it below. Leave blank to refund the items total.</p>
-              <Field label="Refund amount (₹, optional)"><Input inputMode="decimal" value={refundRupees} onChange={(event) => setRefundRupees(event.target.value)} /></Field>
-              <Toggle checked={confirmRefund} onChange={setConfirmRefund} label="I confirm this refund amount" />
+              {calcReady ? (
+                <p className="text-xs text-[#6B5A4E]">Refunds go to the original Razorpay payment. The amount is calculated from the order and cannot be changed: <strong>{money(calc.final_refund_paise)}</strong>.</p>
+              ) : (
+                <p className="text-xs text-[#9A5147]">The refund cannot start yet. {calc?.reason || ""} Record the return transport charge above first.</p>
+              )}
+              <Toggle checked={confirmRefund} onChange={setConfirmRefund} label={calcReady ? `I confirm a refund of ${money(calc.final_refund_paise)}` : "Refund amount not available"} />
               <button
                 className={solid}
-                disabled={busy || !confirmRefund}
-                onClick={() => {
-                  const rupees = refundRupees.trim() ? Number(refundRupees) : null;
-                  if (rupees !== null && (!Number.isFinite(rupees) || rupees <= 0)) { toast.error("Enter a valid refund amount."); return; }
-                  act("refund", { confirm: true, ...(rupees !== null ? { amount_paise: Math.round(rupees * 100) } : {}) }, "Refund submitted to Razorpay.");
-                }}
+                disabled={busy || !calcReady || !confirmRefund || calc.final_refund_paise <= 0}
+                onClick={() => act("refund", { confirm: true }, "Refund submitted to Razorpay.")}
               >
                 INITIATE RAZORPAY REFUND
               </button>
@@ -376,88 +520,29 @@ function Detail({ id, onClose, onChanged }) {
         </div>
       </div>
 
+      {request.notifications?.length > 0 && (
+        <>
+          <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">EMAILS</h3>
+          <ul className="mt-2 space-y-1 text-xs">
+            {request.notifications.map((mail, index) => (
+              <li key={`${mail.template_key}-${index}`}>
+                {mail.template_key.replace(/_/g, " ").toLowerCase()} · {mail.recipient_type.toLowerCase()} · {mail.status.toLowerCase()}{mail.skip_reason ? ` (${mail.skip_reason.replace(/_/g, " ").toLowerCase()})` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">HISTORY</h3>
       <ol className="mt-2 space-y-2 border-l border-[#E5D8C8] pl-4 text-xs">
         {request.history.map((event) => (
           <li key={event.id}>
             <span className="font-semibold">{event.event_type.replace(/_/g, " ")}</span>
             {event.to_status ? ` → ${STATUS_LABELS[event.to_status] || event.to_status}` : ""} · {event.actor_type}{event.note ? ` · ${event.note}` : ""}
-            <span className="block text-[#9A8B7E]">{new Date(event.created_at).toLocaleString("en-IN")}</span>
+            <span className="block text-[#9A8B7E]">{formatDateTime(event.created_at)}</span>
           </li>
         ))}
       </ol>
-    </section>
-  );
-}
-
-function PolicyEditor() {
-  const [draft, setDraft] = useState(null);
-  const [published, setPublished] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    apiRequest("admin/returns/policy", { cache: "no-store" })
-      .then((response) => {
-        const latest = response.data.latest;
-        setPublished(response.data.published);
-        setDraft({
-          policy_text: latest?.policy_text || "",
-          return_window_days: latest?.return_window_days ?? "",
-          exchange_window_days: latest?.exchange_window_days ?? "",
-          refund_includes_shipping: latest?.refund_includes_shipping ?? "",
-          reverse_shipping_payer: latest?.reverse_shipping_payer || "",
-          excluded_notes: latest?.excluded_notes || "",
-        });
-      })
-      .catch(() => toast.error("Unable to load the policy."));
-  }, []);
-
-  if (!draft) return <p className="mt-6 text-sm text-[#6B5A4E]">Loading…</p>;
-
-  const set = (patch) => setDraft({ ...draft, ...patch });
-  const save = async (publish) => {
-    setBusy(true);
-    try {
-      const num = (v) => (v === "" ? null : Number(v));
-      const response = await apiRequest("admin/returns/policy", {
-        method: "POST",
-        body: {
-          is_published: publish,
-          policy_text: draft.policy_text,
-          return_window_days: num(draft.return_window_days),
-          exchange_window_days: num(draft.exchange_window_days),
-          refund_includes_shipping: draft.refund_includes_shipping === "" ? null : draft.refund_includes_shipping === "true",
-          reverse_shipping_payer: draft.reverse_shipping_payer || null,
-          exchange_price_difference_mode: null,
-          excluded_notes: draft.excluded_notes,
-        },
-      });
-      if (publish) setPublished(response.data.policy);
-      toast.success(publish ? "Policy published." : "Draft saved (not visible to customers).");
-    } catch (error) {
-      toast.error(errorText(error, "Unable to save the policy."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="mt-5 max-w-3xl space-y-4 border border-[#E5D8C8] bg-white p-5">
-      <p className="text-sm text-[#6B5A4E]">
-        {published ? `Published version ${published.version}.` : "No policy is published, so customers cannot submit requests yet."} Every field below is a business decision; leave anything undecided blank. Each saved version is kept, and each request stores the version it was submitted under.
-      </p>
-      <Field label="Policy text (shown on the Return Policy page)"><Textarea value={draft.policy_text} onChange={(event) => set({ policy_text: event.target.value })} maxLength={10000} /></Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Return window (days after delivery)"><Input type="number" min="1" max="365" value={draft.return_window_days} onChange={(event) => set({ return_window_days: event.target.value })} /></Field>
-        <Field label="Exchange window (days after delivery)"><Input type="number" min="1" max="365" value={draft.exchange_window_days} onChange={(event) => set({ exchange_window_days: event.target.value })} /></Field>
-        <Field label="Refund includes original shipping?"><Select value={String(draft.refund_includes_shipping)} onChange={(event) => set({ refund_includes_shipping: event.target.value })}><option value="">Not decided</option><option value="true">Yes</option><option value="false">No</option></Select></Field>
-        <Field label="Who pays return shipping?"><Select value={draft.reverse_shipping_payer} onChange={(event) => set({ reverse_shipping_payer: event.target.value })}><option value="">Not decided</option><option value="CUSTOMER">Customer</option><option value="STORE">Store</option></Select></Field>
-      </div>
-      <Field label="Exclusions / non-returnable items"><Textarea value={draft.excluded_notes} onChange={(event) => set({ excluded_notes: event.target.value })} maxLength={5000} /></Field>
-      <div className="flex flex-wrap gap-2">
-        <button className={button} disabled={busy} onClick={() => save(false)}>SAVE DRAFT</button>
-        <button className={solid} disabled={busy} onClick={() => save(true)}>PUBLISH NEW VERSION</button>
-      </div>
     </section>
   );
 }
