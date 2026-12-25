@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import ProductStockBadge from "@/components/product/ProductStockBadge";
+import { createRefresher, withTimeout } from "@/lib/refresh";
 import { apiRequest } from "@/lib/apiClient";
 import { getProductBadge } from "@/utils/productBadge";
 import {
@@ -44,9 +45,9 @@ export default function Products() {
     }
 
     try {
-      const response = await apiRequest("products/featured", {
-        cache: "no-store",
-      });
+      const response = await withTimeout((signal) =>
+        apiRequest("products/featured", { cache: "no-store", signal }),
+      );
       if (!Array.isArray(response.data?.products)) {
         throw new Error("The featured products API returned invalid data.");
       }
@@ -82,18 +83,22 @@ export default function Products() {
     }
   }, []);
 
+  const refresherRef = useRef(null);
   useEffect(() => {
-    const timer = window.setTimeout(loadFeaturedProducts, 0);
-    const refreshFeaturedProducts = () => loadFeaturedProducts();
+    const refresher = createRefresher(loadFeaturedProducts);
+    refresherRef.current = refresher;
+    const timer = window.setTimeout(refresher.run, 0);
+    const refreshFeaturedProducts = () => refresher.refresh();
+    const handleFocus = () => refresher.run();
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        loadFeaturedProducts();
+        refresher.run();
       }
     };
 
     window.addEventListener("sgs-products-updated", refreshFeaturedProducts);
     window.addEventListener("sgs-inventory-updated", refreshFeaturedProducts);
-    window.addEventListener("focus", refreshFeaturedProducts);
+    window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.clearTimeout(timer);
@@ -105,7 +110,7 @@ export default function Products() {
         "sgs-inventory-updated",
         refreshFeaturedProducts,
       );
-      window.removeEventListener("focus", refreshFeaturedProducts);
+      window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadFeaturedProducts]);
@@ -199,7 +204,7 @@ export default function Products() {
               </p>
               <button
                 type="button"
-                onClick={loadFeaturedProducts}
+                onClick={() => refresherRef.current?.run()}
                 className="mt-3 font-sans text-xs font-bold tracking-[0.12em] text-[#C99524] underline"
               >
                 TRY AGAIN

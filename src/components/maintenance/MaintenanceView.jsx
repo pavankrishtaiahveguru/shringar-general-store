@@ -16,7 +16,7 @@ function ContactLink({ href, icon: Icon, label, value, external }) {
     <a
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="group flex min-h-14 items-center gap-4 rounded-2xl border border-[#E5D8C8] bg-white px-4 py-3 text-left transition-colors hover:border-[#C99524] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+      className="group flex min-h-14 scroll-mt-32 items-center gap-4 rounded-2xl border border-[#E5D8C8] bg-white px-4 py-3 text-left transition-colors hover:border-[#C99524] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F5EBDD] text-[#8B681B] transition-colors group-hover:bg-[#C99524] group-hover:text-[#21130D]">
         <Icon className="h-5 w-5" aria-hidden="true" />
@@ -37,13 +37,16 @@ export default function MaintenanceView({ heading, message, reopeningMessage }) 
   const reopening = (reopeningMessage || "").trim();
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#F5EBDD] font-sans text-[#21130D]">
+      <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#F5EBDD] pt-[7.5rem] font-sans text-[#21130D] sm:pt-[calc(6rem+1px)]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(ellipse_at_top,rgba(201,149,36,0.16),transparent_65%)]"
         />
 
-        <header className="relative border-b border-[#C99524]/25">
+        {/* Fixed, so the root's top padding reserves its height (7.5rem stacked,
+            6rem + 1px border from sm). The background repeats the page colour and
+            top glow so content cannot show through while scrolling. */}
+        <header className="fixed inset-x-0 top-0 z-50 border-b border-[#C99524]/25 bg-[#F5EBDD] bg-[radial-gradient(ellipse_at_top,rgba(201,149,36,0.16),transparent_65%)] bg-[length:100%_520px] bg-no-repeat">
           <div className="mx-auto flex max-w-[1180px] flex-col items-center gap-2 px-5 py-5 sm:flex-row sm:justify-between sm:px-8">
             <div className="flex items-center gap-3" aria-label="Shringar General Store">
               <Image src="/logo/sgs-logo.png" alt="" width={56} height={56} priority className="h-14 w-14 object-contain" />

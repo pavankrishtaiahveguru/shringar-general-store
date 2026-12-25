@@ -12,6 +12,12 @@ import { ALWAYS_ALLOWED, decideRoute } from "./lib/maintenanceRouting.js";
 //   - static assets are excluded by the matcher below,
 //   - if the backend cannot be reached or answers oddly, the request goes through
 //     (fail open): an API hiccup must not take the whole store offline.
+//
+// Limits of failing open: while maintenance is on, a check that errors or takes
+// longer than CHECK_TIMEOUT_MS still serves the storefront PAGE. The backend
+// guard blocks the storefront APIs separately, but it also fails open if it
+// cannot read the setting. The timeout is longer than the backend's 5 s database
+// connection timeout, so a slow new connection does not by itself open the gate.
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL?.trim() ||
   (process.env.NODE_ENV === "production"
@@ -19,9 +25,11 @@ const API_BASE = (
     : "http://localhost:5050/api")
 ).replace(/\/+$/, "");
 
+const CHECK_TIMEOUT_MS = 6000;
+
 async function checkMaintenance() {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
   try {
     const response = await fetch(`${API_BASE}/maintenance`, {
       cache: "no-store",

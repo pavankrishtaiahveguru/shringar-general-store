@@ -3,10 +3,11 @@
 import { motion } from "framer-motion";
 import { FiArrowLeft, FiArrowRight, FiCheckCircle, FiStar } from "react-icons/fi";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { apiRequest, ApiError } from "@/lib/apiClient";
+import { createRefresher, startVisiblePolling, withTimeout } from "@/lib/refresh";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useGuestSession } from "@/context/GuestSessionContext";
 import { fetchGuestOrders } from "@/lib/guestOrders";
@@ -101,14 +102,14 @@ export default function Reviews() {
   });
 
   const loadReviews = useCallback(
-    async ({ showLoading = true, signal } = {}) => {
-      if (showLoading) setIsLoadingReviews(true);
+    async ({ signal } = {}) => {
       setReviewsError("");
       try {
-        const response = await apiRequest("reviews", {
-          cache: "no-store",
-          signal,
-        });
+        const response = await withTimeout(
+          (requestSignal) =>
+            apiRequest("reviews", { cache: "no-store", signal: requestSignal }),
+          { signal },
+        );
         setReviews(response.data.reviews || []);
         setSummary(response.data.summary || EMPTY_SUMMARY);
       } catch (error) {
@@ -126,23 +127,21 @@ export default function Reviews() {
     [],
   );
 
+  const refresherRef = useRef(null);
   useEffect(() => {
     const controller = new AbortController();
-    const refreshReviews = () =>
-      loadReviews({ showLoading: false, signal: controller.signal });
-
-    const initialLoad = window.setTimeout(
-      () => loadReviews({ showLoading: false, signal: controller.signal }),
-      0,
+    const refresher = createRefresher(() =>
+      loadReviews({ signal: controller.signal }),
     );
-    const refreshInterval = window.setInterval(refreshReviews, 30_000);
-    window.addEventListener("focus", refreshReviews);
+    refresherRef.current = refresher;
+
+    const initialLoad = window.setTimeout(refresher.run, 0);
+    const stopPolling = startVisiblePolling(refresher.run, 30_000);
 
     return () => {
       controller.abort();
       window.clearTimeout(initialLoad);
-      window.clearInterval(refreshInterval);
-      window.removeEventListener("focus", refreshReviews);
+      stopPolling();
     };
   }, [loadReviews]);
 
@@ -289,7 +288,10 @@ export default function Reviews() {
   );
   const ratingDistribution = summary.rating_distribution || {};
   const averageRating = Number(summary.average_rating) || 0;
-  const refreshReviewList = () => loadReviews();
+  const refreshReviewList = () => {
+    setIsLoadingReviews(true);
+    refresherRef.current?.refresh();
+  };
   const selectedOrder = eligibleOrders.find(
     (order) => order.id === form.order_id,
   );

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { FiBox, FiShoppingBag, FiUsers, FiDollarSign, FiAlertTriangle, FiStar, FiTag, FiPlus } from "react-icons/fi";
 import AdminBreadcrumbs from "@/components/admin/layout/AdminBreadcrumbs";
 import { apiRequest } from "@/lib/apiClient";
+import { createRefresher, withTimeout } from "@/lib/refresh";
 
 export default function AdminDashboard() {
   const [data, setData] = useState(null);
@@ -16,7 +17,9 @@ export default function AdminDashboard() {
     setLoading(true);
     setError("");
     try {
-      const response = await apiRequest("admin/dashboard/summary?limit=5");
+      const response = await withTimeout((signal) =>
+        apiRequest("admin/dashboard/summary?limit=5", { signal }),
+      );
       setData(response.data);
     } catch (loadError) {
       setData(null);
@@ -26,15 +29,18 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const refresherRef = useRef(null);
   useEffect(() => {
-    const initialTimer = window.setTimeout(loadDashboard, 0);
-    const handleFocus = () => loadDashboard();
+    const refresher = createRefresher(loadDashboard);
+    refresherRef.current = refresher;
+    const initialTimer = window.setTimeout(refresher.run, 0);
+    const handleFocus = () => refresher.run();
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") loadDashboard();
+      if (document.visibilityState === "visible") refresher.run();
     };
-    const handleOrdersUpdated = () => loadDashboard();
-    const handleProductsUpdated = () => loadDashboard();
-    const handleInventoryUpdated = () => loadDashboard();
+    const handleOrdersUpdated = () => refresher.refresh();
+    const handleProductsUpdated = () => refresher.refresh();
+    const handleInventoryUpdated = () => refresher.refresh();
     window.addEventListener("focus", handleFocus);
     window.addEventListener("sgs-orders-updated", handleOrdersUpdated);
     window.addEventListener("sgs-products-updated", handleProductsUpdated);
@@ -85,7 +91,7 @@ export default function AdminDashboard() {
       {error && (
         <div className="mt-6 border border-[#E6C7C2] bg-[#FBF0EE] p-5 text-sm text-[#9A5147]">
           <p>{error}</p>
-          <button type="button" onClick={loadDashboard} className="mt-3 border border-[#A65346] px-4 py-2 text-xs font-bold">
+          <button type="button" onClick={() => refresherRef.current?.run()} className="mt-3 border border-[#A65346] px-4 py-2 text-xs font-bold">
             TRY AGAIN
           </button>
         </div>
