@@ -15,6 +15,10 @@ import { useCategories } from "@/context/CategoriesContext";
 
 const companyLinks = [
   {
+    name: "Track Order",
+    href: "/track-order",
+  },
+  {
     name: "About Us",
     href: "/about",
   },

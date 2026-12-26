@@ -18,6 +18,12 @@ function formatPrice(value) {
   })}`;
 }
 
+function formatDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
   const router = useRouter();
   const { ready: guestReady, getOrderToken } = useGuestSession();
@@ -54,7 +60,8 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
       .catch((requestError) => {
         if (!active) return;
         if (!isGuestOrder && requestError.status === 401) {
-          router.replace("/login");
+          // Come back to this order after signing in.
+          router.replace(`/login?redirect=${encodeURIComponent(`/order-confirmation/${orderId}`)}`);
           return;
         }
         setError(requestError.message || "Unable to load order details.");
@@ -94,6 +101,11 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
               >
                 TRY AGAIN
               </button>
+            )}
+            {!isGuestOrder && (
+              <Link href="/account" className="mt-4 block text-xs font-bold underline">
+                GO TO MY ACCOUNT
+              </Link>
             )}
           </div>
         ) : !order ? (
@@ -149,6 +161,12 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
                   ORDER NUMBER
                 </p>
                 <p className="mt-1 font-heading text-xl">{order.order_number}</p>
+              </div>
+              <div>
+                <p className="text-[9px] font-bold tracking-[0.1em] text-[#9A8B7E]">
+                  ORDER DATE
+                </p>
+                <p className="mt-1 font-heading text-xl">{formatDate(order.created_at)}</p>
               </div>
               <div>
                 <p className="text-[9px] font-bold tracking-[0.1em] text-[#9A8B7E]">
@@ -286,7 +304,14 @@ export default function OrderConfirmationContent({ orderId, isGuestOrder }) {
               />
             </div>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <Link
+              href={`/track-order/${order.id || orderId}`}
+              className="mt-7 flex min-h-12 items-center justify-center gap-2 rounded-action bg-[#C99524] text-xs font-bold text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#21130D]"
+            >
+              TRACK ORDER <FiArrowRight />
+            </Link>
+
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
               <Link
                 href={isGuestOrder ? "/" : "/account"}
                 className="flex min-h-12 flex-1 items-center justify-center rounded-action bg-[#21130D] text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"

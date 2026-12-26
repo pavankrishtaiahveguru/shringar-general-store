@@ -413,6 +413,8 @@ export default function CheckoutPage() {
   const [addressLoadError, setAddressLoadError] = useState("");
   const [addressLoadRetryVersion, setAddressLoadRetryVersion] = useState(0);
   const [selectedAddressId, setSelectedAddressId] = useState("");
+  // Optional: lets a guest receive order emails and track from any device.
+  const [guestEmail, setGuestEmail] = useState("");
   const [newAddress, setNewAddress] = useState(emptyAddress);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
@@ -919,6 +921,11 @@ export default function CheckoutPage() {
   const pay = async () => {
     if (!canPay || paymentInProgress.current) return;
     const guestCheckout = authStatus !== "authenticated" && isGuest;
+    const email = guestEmail.trim();
+    if (guestCheckout && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLoadError("Enter a valid email address, or leave the email field empty.");
+      return;
+    }
     if (
       guestCheckout &&
       (Object.keys(guestIdentityErrors).length > 0 ||
@@ -972,7 +979,7 @@ export default function CheckoutPage() {
         delivery_service: selectedDeliveryService,
         ...(guestCheckout
           ? {
-              guest: { name: guestName, mobile: guestMobile },
+              guest: { name: guestName, mobile: guestMobile, ...(email ? { email } : {}) },
               guest_access_token: guestAccessToken,
               address: {
                 ...newAddress,
@@ -1309,6 +1316,27 @@ export default function CheckoutPage() {
                           {guestIdentityErrors.mobile}
                         </span>
                       )}
+                    </p>
+                  </div>
+                )}
+                {isGuest && (
+                  <div className="mb-5">
+                    <label htmlFor="guest-email" className="mb-2 block text-[9px] font-bold tracking-[0.12em] text-[#6B5A4E]">
+                      EMAIL (OPTIONAL)
+                    </label>
+                    <input
+                      id="guest-email"
+                      type="email"
+                      autoComplete="email"
+                      maxLength={254}
+                      value={guestEmail}
+                      onChange={(event) => setGuestEmail(event.target.value)}
+                      placeholder="For order updates and tracking"
+                      aria-describedby="guest-email-help"
+                      className="min-h-11 w-full rounded-control border border-[#E5D8C8] bg-white px-3 text-sm outline-none focus:border-[#C99524]"
+                    />
+                    <p id="guest-email-help" className="mt-1.5 text-xs text-[#6B5A4E]">
+                      Add it to get order emails and to track this order from any device.
                     </p>
                   </div>
                 )}

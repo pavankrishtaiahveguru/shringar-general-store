@@ -285,7 +285,7 @@ export default function Navbar() {
             {/* =====================================================
               DESKTOP NAVIGATION
           ===================================================== */}
-            <nav className="ml-auto hidden items-center gap-8 lg:flex xl:gap-10">
+            <nav className="ml-auto hidden items-center gap-3 lg:flex lg:max-xl:[&_a]:tracking-[0.04em] lg:max-xl:[&_button]:tracking-[0.04em] xl:gap-10">
               {/* HOME */}
               <ScrollLink
                 href="/"
@@ -384,6 +384,15 @@ export default function Navbar() {
                 <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
               </ScrollLink>
 
+              {/* TRACK ORDER */}
+              <ScrollLink
+                href="/track-order"
+                className="group relative whitespace-nowrap py-7 font-sans text-[12px] font-semibold tracking-[0.12em] text-[#21130D] transition-colors hover:text-[#C99524]"
+              >
+                TRACK<span className="hidden xl:inline">&nbsp;ORDER</span>
+                <span className="absolute bottom-[18px] left-0 h-[2px] w-full origin-left scale-x-0 bg-[#C99524] transition-transform duration-300 group-hover:scale-x-100" />
+              </ScrollLink>
+
               {/* RETURNS */}
               <ScrollLink
                 href="/return-exchange"
@@ -397,7 +406,7 @@ export default function Navbar() {
             {/* =====================================================
               RIGHT ACTIONS
           ===================================================== */}
-            <div className="ml-auto flex items-center gap-0.5 sm:gap-1 lg:ml-8 lg:gap-2">
+            <div className="ml-auto flex items-center gap-0.5 sm:gap-1 lg:ml-3 lg:gap-1 xl:ml-8 xl:gap-2">
               {/* SEARCH */}
               <button
                 type="button"
@@ -613,6 +622,15 @@ export default function Navbar() {
                 className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
               >
                 <span>CONTACT</span>
+                <span className="text-[#C99524]">→</span>
+              </ScrollLink>
+
+              <ScrollLink
+                href="/track-order"
+                onClick={closeMobileMenu}
+                className="flex items-center justify-between border-b border-[#E5D8C8] py-4 font-sans text-sm font-semibold tracking-[0.08em] text-[#21130D] transition-colors hover:text-[#C99524]"
+              >
+                <span>TRACK ORDER</span>
                 <span className="text-[#C99524]">→</span>
               </ScrollLink>
 

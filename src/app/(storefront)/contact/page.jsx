@@ -1,9 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { FaInstagram, FaWhatsapp } from "react-icons/fa";
+import { FaInstagram } from "react-icons/fa";
 import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
+import {
+  buildContactMessage,
+  CONTACT_MESSAGE_MAX,
+  CONTACT_SUBJECTS,
+  readContactValues,
+  validateContact,
+} from "@/lib/contactMessage";
+import { whatsappUrl } from "@/lib/whatsapp";
 import {
   FiArrowUpRight,
   FiClock,
@@ -60,11 +69,56 @@ const rightVariants = {
 
 export default function ContactPage() {
   const shouldReduceMotion = useReducedMotionPreference();
-  const whatsappNumber = "919739438339";
+  const [errors, setErrors] = useState({});
+  const [chatUrl, setChatUrl] = useState("");
 
-  const whatsappMessage = encodeURIComponent(
-    "Hello Shringar General Store, I would like to know more about your products.",
-  );
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const values = readContactValues(new FormData(form));
+    const nextErrors = validateContact(values);
+    const [firstInvalid] = Object.keys(nextErrors);
+
+    setErrors(nextErrors);
+
+    if (firstInvalid) {
+      setChatUrl("");
+      form.elements.namedItem(firstInvalid)?.focus();
+      return;
+    }
+
+    const url = whatsappUrl(buildContactMessage(values));
+
+    setChatUrl(url);
+    // Opened directly from the click so the browser does not block it.
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  function handleChange(event) {
+    const { name } = event.target;
+
+    // Any edit makes the prepared link out of date.
+    setChatUrl("");
+    setErrors((current) => (current[name] ? { ...current, [name]: undefined } : current));
+  }
+
+  function fieldProps(name) {
+    return {
+      id: name,
+      name,
+      "aria-invalid": errors[name] ? true : undefined,
+      "aria-describedby": errors[name] ? `${name}-error` : undefined,
+    };
+  }
+
+  function fieldError(name) {
+    return errors[name] ? (
+      <p id={`${name}-error`} className="mt-1 font-sans text-[10px] leading-4 text-[#A12D2D]">
+        {errors[name]}
+      </p>
+    ) : null;
+  }
 
   return (
     <main className="overflow-hidden bg-[#FCF8F2] text-[#21130D]">
@@ -183,7 +237,7 @@ export default function ContactPage() {
 
                   <a
                     href="tel:+919739438339"
-                    className="mt-1 block font-heading text-xl text-[#21130D] transition-colors hover:text-[#C99524]"
+                    className="mt-1 block cursor-pointer font-heading text-xl text-[#21130D] transition-colors hover:text-[#C99524]"
                   >
                     +91 97394 38339
                   </a>
@@ -207,7 +261,7 @@ export default function ContactPage() {
 
                   <a
                     href="mailto:info@shringargeneralstore.com"
-                    className="mt-1 block break-all font-heading text-lg text-[#21130D] transition-colors hover:text-[#C99524]"
+                    className="mt-1 block cursor-pointer break-all font-heading text-lg text-[#21130D] transition-colors hover:text-[#C99524]"
                   >
                     info@shringargeneralstore.com
                   </a>
@@ -253,7 +307,7 @@ export default function ContactPage() {
                     href={account.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex w-fit items-center gap-2 font-sans text-xs text-[#6B5A4E] transition-colors hover:text-[#C99524]"
+                    className="group flex w-fit cursor-pointer items-center gap-2 font-sans text-xs text-[#6B5A4E] transition-colors hover:text-[#C99524]"
                   >
                     <FaInstagram className="h-3.5 w-3.5 text-[#C99524]" />
 
@@ -287,7 +341,7 @@ export default function ContactPage() {
               </h3>
             </div>
 
-            <form className="space-y-4">
+            <form className="space-y-4" noValidate onSubmit={handleSubmit} onChange={handleChange}>
               {/* Name + Phone */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -299,12 +353,14 @@ export default function ContactPage() {
                   </label>
 
                   <input
-                    id="name"
-                    name="name"
+                    {...fieldProps("name")}
                     type="text"
+                    autoComplete="name"
+                    maxLength={80}
                     placeholder="Enter your name"
                     className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                   />
+                  {fieldError("name")}
                 </div>
 
                 <div>
@@ -316,12 +372,14 @@ export default function ContactPage() {
                   </label>
 
                   <input
-                    id="phone"
-                    name="phone"
+                    {...fieldProps("phone")}
                     type="tel"
+                    autoComplete="tel"
+                    maxLength={20}
                     placeholder="+91 XXXXX XXXXX"
                     className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                   />
+                  {fieldError("phone")}
                 </div>
               </div>
 
@@ -335,12 +393,14 @@ export default function ContactPage() {
                 </label>
 
                 <input
-                  id="email"
-                  name="email"
+                  {...fieldProps("email")}
                   type="email"
+                  autoComplete="email"
+                  maxLength={254}
                   placeholder="you@example.com"
                   className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 />
+                {fieldError("email")}
               </div>
 
               {/* Subject */}
@@ -353,20 +413,20 @@ export default function ContactPage() {
                 </label>
 
                 <select
-                  id="subject"
-                  name="subject"
+                  {...fieldProps("subject")}
                   defaultValue=""
                   className="h-11 w-full rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 font-sans text-xs text-[#21130D] outline-none transition-colors focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 >
                   <option value="" disabled>
                     Select a subject
                   </option>
-                  <option value="product">Product Enquiry</option>
-                  <option value="order">Order Enquiry</option>
-                  <option value="availability">Product Availability</option>
-                  <option value="shipping">Shipping &amp; Delivery</option>
-                  <option value="other">Other</option>
+                  {CONTACT_SUBJECTS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
+                {fieldError("subject")}
               </div>
 
               {/* Message */}
@@ -379,26 +439,42 @@ export default function ContactPage() {
                 </label>
 
                 <textarea
-                  id="message"
-                  name="message"
+                  {...fieldProps("message")}
                   rows={4}
+                  maxLength={CONTACT_MESSAGE_MAX}
                   placeholder="Tell us how we can help..."
                   className="w-full resize-none rounded-control border border-[#E5D8C8] bg-[#FCF8F2] px-3.5 py-3 font-sans text-xs leading-5 text-[#21130D] outline-none transition-colors placeholder:text-[#9A8B7E] focus-visible:border-[#C99524] focus-visible:ring-2 focus-visible:ring-[#C99524]/30"
                 />
+                {fieldError("message")}
               </div>
 
               {/* Submit */}
               <button
                 type="submit"
-                className="group flex h-11 w-full items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+                className="group flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-action bg-[#21130D] font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
               >
                 SEND MESSAGE
                 <FiSend className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
 
               <p className="text-center font-sans text-[9px] leading-4 text-[#9A8B7E]">
-                We&apos;ll get back to you as soon as possible.
+                WhatsApp will open with your message filled in. Review it there
+                and press Send to reach us.
               </p>
+
+              {chatUrl ? (
+                <p role="status" className="text-center font-sans text-[10px] leading-4 text-[#6B5A4E]">
+                  WhatsApp didn&apos;t open?{" "}
+                  <a
+                    href={chatUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cursor-pointer font-bold text-[#21130D] underline underline-offset-2 hover:text-[#C99524]"
+                  >
+                    Open it here
+                  </a>
+                </p>
+              ) : null}
             </form>
           </motion.div>
         </div>
@@ -442,7 +518,7 @@ export default function ContactPage() {
 
             <Link
               href="/about"
-              className="group mt-6 inline-flex items-center gap-3 rounded-action border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
+              className="group mt-6 inline-flex cursor-pointer items-center gap-3 rounded-action border border-[#C99524] px-6 py-3 font-sans text-[9px] font-bold tracking-[0.2em] text-[#F5EBDD] transition-all duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524]"
             >
               LEARN MORE ABOUT US
               <FiArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />

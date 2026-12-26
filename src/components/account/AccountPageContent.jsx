@@ -1088,6 +1088,12 @@ function AccountDashboardContent() {
                     <p className="font-sans text-sm font-semibold text-[#6B5A4E]">
                       Total {formatPrice(order.amount)}
                     </p>
+                    <Link
+                      href={`/track-order/${order.orderId}`}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-action bg-[#21130D] px-5 font-sans text-[10px] font-bold tracking-[0.16em] text-[#FCF8F2] transition-colors hover:bg-[#C99524] hover:text-[#21130D] sm:ml-auto sm:w-auto"
+                    >
+                      TRACK ORDER
+                    </Link>
                     <OutlineButton
                       onClick={(event) => showOrderDetails(order, event.currentTarget)}
                       className="w-full sm:w-auto"

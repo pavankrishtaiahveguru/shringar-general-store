@@ -4,13 +4,14 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FiArrowRight } from "react-icons/fi";
+import { FiArrowRight, FiEye, FiEyeOff } from "react-icons/fi";
 import { ApiError, apiRequest } from "@/lib/apiClient";
 
 export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submissionInFlight = useRef(false);
 
@@ -71,10 +72,15 @@ export default function AdminLoginPage() {
           <span className="mb-2 block text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]">EMAIL</span>
           <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email" className="min-h-11 w-full border border-[#E5D8C8] px-3 text-sm outline-none focus:border-[#C99524]" />
         </label>
-        <label className="mt-4 block">
-          <span className="mb-2 block text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]">PASSWORD</span>
-          <input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" className="min-h-11 w-full border border-[#E5D8C8] px-3 text-sm outline-none focus:border-[#C99524]" />
-        </label>
+        <div className="mt-4">
+          <label htmlFor="admin-password" className="mb-2 block text-[9px] font-bold tracking-[0.16em] text-[#6B5A4E]">PASSWORD</label>
+          <div className="relative">
+            <input id="admin-password" type={showPassword ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" className="min-h-11 w-full border border-[#E5D8C8] pl-3 pr-12 text-sm outline-none focus:border-[#C99524]" />
+            <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="admin-password" className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#6B5A4E] hover:text-[#21130D]">
+              {showPassword ? <FiEyeOff aria-hidden="true" className="h-4 w-4" /> : <FiEye aria-hidden="true" className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
         <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting} className="mt-6 flex min-h-12 w-full items-center justify-between bg-[#21130D] px-4 text-[10px] font-bold tracking-[0.16em] text-[#FCF8F2] hover:bg-[#C99524] hover:text-[#21130D] disabled:cursor-not-allowed disabled:opacity-60">
           {isSubmitting ? "SIGNING IN..." : "CONTINUE"}
           {!isSubmitting && <FiArrowRight />}
