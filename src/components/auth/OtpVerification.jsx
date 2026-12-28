@@ -19,9 +19,6 @@ export default function OtpVerification({
   onVerify,
   onResend,
   onChangeEmail,
-  heading = "Verify Your Email",
-  description = "Enter the 6-digit code sent to your email address.",
-  contactLabel = "EMAIL",
 }) {
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
   const [secondsLeft, setSecondsLeft] = useState(RESEND_DELAY);
@@ -109,10 +106,10 @@ export default function OtpVerification({
         SHRINGAR GENERAL STORE
       </p>
       <h1 className="mt-2 font-heading text-3xl leading-tight text-[#21130D] sm:text-4xl">
-        {heading}
+        Verify Your Email
       </h1>
       <p className="mt-2 font-sans text-xs leading-6 text-[#6B5A4E] sm:text-sm">
-        {description}
+        Enter the 6-digit code sent to your email address.
       </p>
 
       <div className="mt-5 flex min-w-0 items-center gap-2 border-y border-[#E5D8C8] py-3">
@@ -124,7 +121,7 @@ export default function OtpVerification({
           {email}
         </p>
         <span className="ml-auto shrink-0 font-sans text-[8px] font-bold tracking-[0.14em] text-[#9A8B7E]">
-          {contactLabel}
+          EMAIL
         </span>
       </div>
 

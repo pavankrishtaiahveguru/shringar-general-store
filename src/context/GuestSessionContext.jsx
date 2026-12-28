@@ -1,5 +1,6 @@
 "use client";
 
+import { clearTrackingAccess } from "@/lib/trackingAccess";
 import {
   createContext,
   useCallback,
@@ -283,6 +284,7 @@ export function GuestSessionProvider({ children }) {
       });
     }
 
+    clearTrackingAccess();
     exitGuest();
   }, [exitGuest]);
 

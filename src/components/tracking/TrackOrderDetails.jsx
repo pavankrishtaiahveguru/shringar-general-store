@@ -8,6 +8,12 @@ import { FiCheck } from "react-icons/fi";
 import { apiRequest } from "@/lib/apiClient";
 import { useGuestSession } from "@/context/GuestSessionContext";
 import { deriveProgress } from "@/lib/trackOrder";
+import {
+  clearTrackingAccess,
+  readLinkKey,
+  readTrackingAccess,
+  saveLinkKey,
+} from "@/lib/trackingAccess";
 import TrackOrderLookup from "@/components/tracking/TrackOrderLookup";
 import TrackOrderShell from "@/components/tracking/TrackOrderShell";
 
@@ -53,13 +59,26 @@ export default function TrackOrderDetails({ orderId }) {
 
   useEffect(() => {
     const reload = () => setVersion((value) => value + 1);
-    window.addEventListener("sgs:order-verified", reload);
-    return () => window.removeEventListener("sgs:order-verified", reload);
+    window.addEventListener("sgs:order-found", reload);
+    return () => window.removeEventListener("sgs:order-found", reload);
   }, []);
 
   useEffect(() => {
     let active = true;
-    apiRequest(`track/orders/${encodeURIComponent(orderId)}`, guestToken ? { headers: { "x-guest-order-token": guestToken } } : undefined)
+    const headers = {};
+    // An order email link carries its secret after "#". Keep it for this tab and
+    // take it out of the address bar.
+    const emailed = new URLSearchParams(window.location.hash.slice(1)).get("key");
+    if (emailed) {
+      saveLinkKey(orderId, emailed);
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+    const linkKey = readLinkKey(orderId);
+    if (linkKey) headers["x-order-link-key"] = linkKey;
+    const trackingToken = readTrackingAccess(orderId);
+    if (trackingToken) headers["x-order-tracking-token"] = trackingToken;
+    if (guestToken) headers["x-guest-order-token"] = guestToken;
+    apiRequest(`track/orders/${encodeURIComponent(orderId)}`, { headers })
       .then((response) => {
         if (!active) return;
         setOrder(response.data.order);
@@ -77,7 +96,7 @@ export default function TrackOrderDetails({ orderId }) {
 
   if (status === "verify") {
     return (
-      <TrackOrderShell title="Track your order" subtitle="To protect your details, confirm the order with a one-time code." width="max-w-lg">
+      <TrackOrderShell title="Track your order" subtitle="Enter your order ID and the email or mobile number used when ordering." width="max-w-lg">
         <TrackOrderLookup />
       </TrackOrderShell>
     );
@@ -105,6 +124,7 @@ export default function TrackOrderDetails({ orderId }) {
   const shipment = order.shipment;
   const carrier = CARRIERS[shipment?.provider || order.shipping_carrier] || null;
   const latest = order.tracking_events?.[0] || null;
+  const full = order.access === "full";
   const trackingUrl = webUrl(shipment?.tracking_url);
 
   return (
@@ -209,47 +229,61 @@ export default function TrackOrderDetails({ orderId }) {
           )}
         </section>
 
-        <section className={CARD}>
-          <h2 className="font-heading text-2xl text-[#21130D]">Order details</h2>
-          <ul className="mt-3 divide-y divide-[#E5D8C8] border-y border-[#E5D8C8]">
-            {order.items.map((item, index) => (
-              <li key={index} className="flex items-center gap-3 py-3">
-                {item.product_image ? (
-                  <Image src={item.product_image} alt="" width={56} height={56} unoptimized className="h-14 w-14 shrink-0 rounded-control border border-[#E5D8C8] object-cover" />
-                ) : (
-                  <span aria-hidden="true" className="h-14 w-14 shrink-0 rounded-control bg-[#F5EBDD]" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="type-name break-words text-[#21130D]">{item.product_name}</p>
-                  <p className="font-sans text-xs text-[#6B5A4E]">
-                    {item.variant_name ? `${item.variant_name} · ` : ""}Qty {item.quantity}
-                  </p>
-                </div>
-                <span className="shrink-0 font-sans text-sm font-semibold">{price(item.line_total)}</span>
-              </li>
-            ))}
-          </ul>
-          <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Fact label="ORDER TOTAL">{price(order.total_amount)}</Fact>
-            <Fact label="PAYMENT METHOD">{order.payment_method ? (order.payment_method.toLowerCase() === "upi" ? "UPI" : words(order.payment_method)) : "Online payment"}</Fact>
-            <Fact label="PAYMENT STATUS">{words(order.payment_status)}</Fact>
-          </dl>
-        </section>
+        {!full && (
+          <section className={CARD}>
+            <h2 className="font-heading text-2xl text-[#21130D]">Order details</h2>
+            <p className="mt-3 font-sans text-sm leading-6 text-[#6B5A4E]">
+              To protect your privacy, items, total and payment details are not shown here. If you
+              received an order email, its &ldquo;View your order&rdquo; button shows them. Account
+              holders can also{" "}
+              <Link href="/login" className="cursor-pointer font-bold text-[#8B681B] underline">sign in</Link>.
+            </p>
+          </section>
+        )}
+
+        {full && (
+          <section className={CARD}>
+            <h2 className="font-heading text-2xl text-[#21130D]">Order details</h2>
+            <ul className="mt-3 divide-y divide-[#E5D8C8] border-y border-[#E5D8C8]">
+              {order.items.map((item, index) => (
+                <li key={index} className="flex items-center gap-3 py-3">
+                  {item.product_image ? (
+                    <Image src={item.product_image} alt="" width={56} height={56} unoptimized className="h-14 w-14 shrink-0 rounded-control border border-[#E5D8C8] object-cover" />
+                  ) : (
+                    <span aria-hidden="true" className="h-14 w-14 shrink-0 rounded-control bg-[#F5EBDD]" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="type-name break-words text-[#21130D]">{item.product_name}</p>
+                    <p className="font-sans text-xs text-[#6B5A4E]">
+                      {item.variant_name ? `${item.variant_name} · ` : ""}Qty {item.quantity}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-sans text-sm font-semibold">{price(item.line_total)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <Fact label="ORDER TOTAL">{price(order.total_amount)}</Fact>
+              <Fact label="PAYMENT METHOD">{order.payment_method ? (order.payment_method.toLowerCase() === "upi" ? "UPI" : words(order.payment_method)) : "Online payment"}</Fact>
+              <Fact label="PAYMENT STATUS">{words(order.payment_status)}</Fact>
+              <Fact label="ORDER STATUS">{progress.headline}</Fact>
+              {order.contact?.email && <Fact label="EMAIL">{order.contact.email}</Fact>}
+              {order.contact?.mobile && <Fact label="MOBILE">{order.contact.mobile}</Fact>}
+            </dl>
+          </section>
+        )}
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link href="/track-order" className="flex min-h-12 flex-1 items-center justify-center rounded-action border border-[#21130D] font-sans text-[11px] font-bold tracking-[0.14em]">
             TRACK ANOTHER ORDER
           </Link>
-          <button
-            type="button"
-            onClick={async () => {
-              await apiRequest("track/end", { method: "POST" }).catch(() => {});
-              window.location.assign("/track-order");
-            }}
-            className="min-h-12 flex-1 rounded-action font-sans text-[11px] font-bold tracking-[0.14em] text-[#6B5A4E] underline"
+          <Link
+            href="/track-order"
+            onClick={() => clearTrackingAccess(orderId)}
+            className="flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-action font-sans text-[11px] font-bold tracking-[0.14em] text-[#6B5A4E] underline"
           >
             END SECURE VIEW
-          </button>
+          </Link>
         </div>
       </div>
     </TrackOrderShell>

@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { FiArrowRight, FiHash, FiMail } from "react-icons/fi";
 import { apiRequest } from "@/lib/apiClient";
-import OtpVerification from "@/components/auth/OtpVerification";
+import { saveTrackingAccess } from "@/lib/trackingAccess";
 
 const ORDER_NUMBER = /^SGS-\d{1,12}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MOBILE = /^(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/;
+const MOBILE = /^(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}$/;
 
 function Field({ id, label, icon: Icon, error, ...props }) {
   return (
@@ -37,18 +36,17 @@ function Field({ id, label, icon: Icon, error, ...props }) {
   );
 }
 
-// Order number + contact, then a one-time code. Nothing about the order is shown
-// until the code is verified.
+// Order number + the email or mobile number on that order. The server does the
+// matching; nothing about an order is shown unless both agree.
 export default function TrackOrderLookup({ showMyOrders = false }) {
   const router = useRouter();
   const [orderNumber, setOrderNumber] = useState("");
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [codeSent, setCodeSent] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
   const [myOrders, setMyOrders] = useState([]);
-  const sending = useRef(false);
+  const searching = useRef(false);
 
   // The order email links here with ?order=SGS-… to save typing.
   useEffect(() => {
@@ -72,95 +70,50 @@ export default function TrackOrderLookup({ showMyOrders = false }) {
     };
   }, [showMyOrders]);
 
-  const body = () => ({ order_number: orderNumber.trim().toUpperCase(), contact: contact.trim() });
-
-  const sendCode = async () => {
-    await apiRequest("track/request-otp", { method: "POST", body: body() });
-  };
-
   const submit = async (event) => {
     event.preventDefault();
-    if (sending.current) return;
-    const value = body();
+    if (searching.current) return;
+    const value = { order_number: orderNumber.trim().toUpperCase(), contact: contact.trim() };
     const next = {};
     if (!ORDER_NUMBER.test(value.order_number)) next.order = "Enter the order number from your email, for example SGS-100139.";
     if (!EMAIL.test(value.contact) && !MOBILE.test(value.contact)) next.contact = "Enter the email address or mobile number used for the order.";
     setErrors(next);
     setFormError("");
     if (Object.keys(next).length) return;
-    sending.current = true;
-    setIsSending(true);
+    searching.current = true;
+    setIsSearching(true);
     try {
-      await sendCode();
-      setCodeSent(true);
-    } catch (error) {
-      setFormError(error.message || "Unable to send a code right now. Please try again.");
-    } finally {
-      sending.current = false;
-      setIsSending(false);
-    }
-  };
-
-  const verify = async (code) => {
-    try {
-      const response = await apiRequest("track/verify-otp", { method: "POST", body: { ...body(), otp: code } });
-      router.push(`/track-order/${response.data.order_id}`);
+      const { data } = await apiRequest("track/lookup", { method: "POST", body: value });
+      saveTrackingAccess(data.order_id, data.access_token);
+      router.push(`/track-order/${data.order_id}`);
       // Reload the details when already on that order's address.
-      window.dispatchEvent(new Event("sgs:order-verified"));
-      return true;
+      window.dispatchEvent(new Event("sgs:order-found"));
     } catch (error) {
-      toast.error(error.message || "Unable to verify the code.");
-      return false;
-    }
-  };
-
-  const resend = async () => {
-    try {
-      await sendCode();
-      toast.success("If the details match, a new code is on its way.");
-      return true;
-    } catch (error) {
-      toast.error(error.message || "Unable to resend the code.");
-      return false;
+      setFormError(error.message || "Unable to look up the order right now. Please try again.");
+    } finally {
+      searching.current = false;
+      setIsSearching(false);
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="rounded-feature border border-[#E5D8C8] bg-white p-5 shadow-[0_12px_36px_rgba(74,46,24,0.06)] sm:p-8">
-        {codeSent ? (
-          <>
-            <p role="status" className="mb-5 border-l-2 border-[#C99524] pl-3 font-sans text-xs leading-5 text-[#6B5A4E]">
-              If these details match an order, we have emailed a 6-digit code to the address on it. It expires in 10 minutes.
-            </p>
-            <OtpVerification
-              email={contact.trim()}
-              heading="Verify your order"
-              description="Enter the 6-digit code from your email."
-              contactLabel="ORDER CONTACT"
-              actionLabel="VIEW MY ORDER"
-              onVerify={verify}
-              onResend={resend}
-              onChangeEmail={() => setCodeSent(false)}
-            />
-          </>
-        ) : (
-          <form onSubmit={submit} noValidate className="space-y-5">
-            <Field id="track-order-number" label="ORDER ID" icon={FiHash} error={errors.order} value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} placeholder="SGS-100139" autoCapitalize="characters" autoComplete="off" />
-            <Field id="track-contact" label="EMAIL OR MOBILE NUMBER" icon={FiMail} error={errors.contact} value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Used when ordering" autoComplete="email" />
-            {formError && <p role="alert" className="font-sans text-xs text-[#A65346]">{formError}</p>}
-            <button type="submit" disabled={isSending} aria-busy={isSending} className="group inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-action bg-[#21130D] px-5 font-sans text-[10px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] disabled:cursor-wait disabled:opacity-65">
-              {isSending ? "SENDING CODE..." : "CONTINUE"}
-              <FiArrowRight aria-hidden="true" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-            </button>
-            <p className="font-sans text-[11px] leading-5 text-[#9A8B7E]">
-              The code is sent to the email on the order. Guest orders placed without an email can only be viewed in the browser used to place them.
-            </p>
-          </form>
-        )}
+        <form onSubmit={submit} noValidate className="space-y-5">
+          <Field id="track-order-number" label="ORDER ID" icon={FiHash} error={errors.order} value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} placeholder="SGS-100139" autoCapitalize="characters" autoComplete="off" />
+          <Field id="track-contact" label="EMAIL OR MOBILE NUMBER" icon={FiMail} error={errors.contact} value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Used when ordering" autoComplete="email" />
+          {formError && <p role="alert" className="font-sans text-xs text-[#A65346]">{formError}</p>}
+          <button type="submit" disabled={isSearching} aria-busy={isSearching} className="group inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-action bg-[#21130D] px-5 font-sans text-[10px] font-bold tracking-[0.18em] text-[#FCF8F2] transition-colors duration-300 hover:bg-[#C99524] hover:text-[#21130D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C99524] cursor-pointer disabled:cursor-wait disabled:opacity-65">
+            {isSearching ? "SEARCHING..." : "TRACK ORDER"}
+            <FiArrowRight aria-hidden="true" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+          </button>
+          <p className="font-sans text-[11px] leading-5 text-[#9A8B7E]">
+            Use the email address or mobile number you gave when placing the order.
+          </p>
+        </form>
       </div>
 
-      {myOrders.length > 0 && !codeSent && (
+      {myOrders.length > 0 && (
         <section aria-label="Your recent orders" className="rounded-feature border border-[#E5D8C8] bg-white p-5 sm:p-8">
           <h2 className="font-heading text-2xl text-[#21130D]">Your recent orders</h2>
           <ul className="mt-3 divide-y divide-[#E5D8C8]">

@@ -1,5 +1,6 @@
 "use client";
 
+import { clearTrackingAccess } from "@/lib/trackingAccess";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/apiClient";
 
@@ -50,6 +51,7 @@ export function CustomerAuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     await apiRequest("auth/logout", { method: "POST" });
+    clearTrackingAccess();
     setStatus("unauthenticated");
     setCustomer(null);
     setError("");
