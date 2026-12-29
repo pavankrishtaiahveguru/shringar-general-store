@@ -866,7 +866,7 @@ export default function OrdersPage() {
                   manualStatusIndex >= 0 ? (
                     <>
                       <label className="mt-3 block text-xs font-semibold text-[#21130D]">
-                        Delivery update reason
+                        Delivery update reason (optional)
                         <input
                           value={manualDeliveryReason}
                           onChange={(event) => setManualDeliveryReason(event.target.value)}
@@ -875,13 +875,17 @@ export default function OrdersPage() {
                           className="mt-2 min-h-10 w-full border border-[#E5D8C8] bg-white px-3"
                         />
                       </label>
+                      <p className="mt-1 text-[10px] text-[#9A8B7E]">
+                        If you add one, use at least 5 characters.
+                        {selected.status === "OUT_FOR_DELIVERY" && " A reason is required to mark delivery failed."}
+                      </p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         {manualDeliveryOptions.map(([value, label]) => (
                           <button
                             key={value}
                             type="button"
                             disabled={
-                              manualDeliveryReason.trim().length < 5 ||
+                              (manualDeliveryReason.trim().length > 0 && manualDeliveryReason.trim().length < 5) ||
                               Boolean(shippingAction)
                             }
                             onClick={() => updateManualDelivery(value)}

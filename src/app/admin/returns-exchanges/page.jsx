@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import AdminBreadcrumbs from "@/components/admin/layout/AdminBreadcrumbs";
+import AdminModal from "@/components/admin/common/AdminModal";
 import { Field, Input, Select, Textarea, Toggle } from "@/components/admin/common/AdminFormControls";
 import PolicyEditor from "@/components/returns/PolicyEditor";
 import RequestStatusBadge from "@/components/returns/RequestStatusBadge";
@@ -99,7 +100,7 @@ export default function AdminReturnsExchangesPage() {
   }, [load]);
 
   return (
-    <div className="min-w-0">
+    <div className="min-h-[calc(100dvh-6rem)] w-full min-w-0 sm:min-h-[calc(100dvh-7rem)] lg:min-h-[calc(100dvh-8rem)]">
       <AdminBreadcrumbs title="Returns & Exchanges" />
       <h1 className="font-heading text-3xl text-[#21130D]">Returns & Exchanges</h1>
 
@@ -128,7 +129,7 @@ export default function AdminReturnsExchangesPage() {
           {list.stats && (
             <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               {STAT_CARDS.map(([key, label]) => (
-                <div key={key} className="border border-[#E5D8C8] bg-white p-3">
+                <div key={key} className="flex min-w-0 flex-col justify-between border border-[#E5D8C8] bg-white p-3">
                   <dt className="text-[10px] font-bold tracking-[0.1em] text-[#9A8B7E]">{label.toUpperCase()}</dt>
                   <dd className="mt-1 font-heading text-2xl text-[#21130D]">{list.stats[key]}</dd>
                 </div>
@@ -136,7 +137,7 @@ export default function AdminReturnsExchangesPage() {
             </dl>
           )}
 
-          <form className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" onSubmit={(event) => event.preventDefault()}>
+          <form className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3 [&>*]:min-w-0" onSubmit={(event) => event.preventDefault()}>
             <Input
               aria-label="Search"
               placeholder="Reference, order, customer, phone"
@@ -163,12 +164,13 @@ export default function AdminReturnsExchangesPage() {
           </form>
 
           {list.error && <p role="alert" className="mt-4 text-sm text-[#9A5147]">{list.error}</p>}
-          <div className="mt-4 overflow-x-auto border border-[#E5D8C8] bg-white">
-            <table className="w-full min-w-[1200px] text-left text-sm">
+          <div className="mt-4 border border-[#E5D8C8] bg-white">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[1040px] text-left text-sm">
               <thead className="bg-[#F5EBDD] text-[10px] font-bold tracking-[0.1em] text-[#6B5A4E]">
                 <tr>
                   {["REQUEST ID", "ORDER", "CUSTOMER", "PRODUCTS", "SUBMITTED", "CUSTOMER DEADLINE", "ADMIN DEADLINE", "STATUS", "TIME", ""].map((head) => (
-                    <th key={head} className="px-3 py-3">{head}</th>
+                    <th key={head} className={`px-2.5 py-3 ${head ? "" : "sticky right-0 bg-[#F5EBDD]"}`}>{head || <span className="sr-only">Actions</span>}</th>
                   ))}
                 </tr>
               </thead>
@@ -180,30 +182,31 @@ export default function AdminReturnsExchangesPage() {
                 ) : (
                   list.requests.map((row) => (
                     <tr key={row.id} className="border-t border-[#E5D8C8] align-top">
-                      <td className="px-3 py-3 font-semibold">{row.reference}<span className="block text-[10px] font-normal text-[#9A8B7E]">{ISSUE_LABELS[row.issue_type] || CATEGORY_LABELS[row.category]}</span></td>
-                      <td className="px-3 py-3">{row.order_number}</td>
-                      <td className="px-3 py-3 text-xs">{row.customer_name}<span className="block">{row.customer_phone}</span><span className="block break-all">{row.customer_email}</span></td>
-                      <td className="px-3 py-3 text-xs">{row.products.join(", ")}</td>
-                      <td className="px-3 py-3 text-xs">{formatDateTime(row.requested_at)}</td>
-                      <td className="px-3 py-3 text-xs">{row.customer_submission_deadline ? formatDateTime(row.customer_submission_deadline) : "—"}</td>
-                      <td className="px-3 py-3 text-xs">{row.admin_approval_deadline ? formatDateTime(row.admin_approval_deadline) : "—"}</td>
-                      <td className="space-y-1 px-3 py-3"><RequestStatusBadge status={row.status} /><br /><ApprovalPill row={row} /></td>
-                      <td className={`px-3 py-3 text-xs ${row.approval_state === "OVERDUE" ? "font-bold text-[#9A5147]" : ""}`}>{slaText(row)}</td>
-                      <td className="px-3 py-3"><button className={button} onClick={() => setSelected(row.id)}>VIEW</button></td>
+                      <td className="px-2.5 py-3 font-semibold whitespace-nowrap">{row.reference}<span className="block text-[10px] font-normal text-[#9A8B7E]">{ISSUE_LABELS[row.issue_type] || CATEGORY_LABELS[row.category]}</span></td>
+                      <td className="whitespace-nowrap px-2.5 py-3">{row.order_number}</td>
+                      <td className="w-52 min-w-40 max-w-52 px-2.5 py-3 text-xs">{row.customer_name}<span className="block">{row.customer_phone}</span><span className="block break-words [overflow-wrap:anywhere]">{row.customer_email}</span></td>
+                      <td className="min-w-36 px-2.5 py-3 text-xs">{row.products.join(", ")}</td>
+                      <td className="px-2.5 py-3 text-xs">{formatDateTime(row.requested_at)}</td>
+                      <td className="px-2.5 py-3 text-xs">{row.customer_submission_deadline ? formatDateTime(row.customer_submission_deadline) : "—"}</td>
+                      <td className="px-2.5 py-3 text-xs">{row.admin_approval_deadline ? formatDateTime(row.admin_approval_deadline) : "—"}</td>
+                      <td className="space-y-1 px-2.5 py-3"><RequestStatusBadge status={row.status} /><br /><ApprovalPill row={row} /></td>
+                      <td className={`px-2.5 py-3 text-xs ${row.approval_state === "OVERDUE" ? "font-bold text-[#9A5147]" : ""}`}>{slaText(row)}</td>
+                      <td className="sticky right-0 bg-white px-2.5 py-3"><button className={button} onClick={() => setSelected(row.id)}>VIEW</button></td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+            </div>
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-[#6B5A4E]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B5A4E]">
             <span>{list.total} request(s)</span>
             <span className="flex gap-2">
               <button className={button} disabled={page <= 1} onClick={() => setPage(page - 1)}>PREVIOUS</button>
               <button className={button} disabled={page * 20 >= list.total} onClick={() => setPage(page + 1)}>NEXT</button>
             </span>
           </div>
-          {selected && <Detail id={selected} onClose={() => setSelected(null)} onChanged={load} />}
+          {selected && <Detail key={selected} id={selected} onClose={() => setSelected(null)} onChanged={load} />}
         </>
       )}
     </div>
@@ -220,6 +223,7 @@ function Detail({ id, onClose, onChanged }) {
   const [transportRupees, setTransportRupees] = useState("");
   const [transportReason, setTransportReason] = useState("");
   const [correction, setCorrection] = useState({ rupees: "", reason: "" });
+  const actionsRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -256,8 +260,15 @@ function Detail({ id, onClose, onChanged }) {
     }
   };
 
-  if (error) return <p role="alert" className="mt-6 text-sm text-[#9A5147]">{error}</p>;
-  if (!request) return <p className="mt-6 text-sm text-[#6B5A4E]">Loading…</p>;
+  if (error || !request) {
+    return (
+      <AdminModal large open title="Request details" onClose={onClose}>
+        {error
+          ? <p role="alert" className="p-5 text-sm text-[#9A5147]">{error}</p>
+          : <p className="p-5 text-sm text-[#6B5A4E]">Loading…</p>}
+      </AdminModal>
+    );
+  }
 
   const status = request.status;
   const next = request.allowed_next || [];
@@ -269,16 +280,17 @@ function Detail({ id, onClose, onChanged }) {
   const noteValue = note.trim();
 
   return (
-    <section aria-label="Request detail" className="mt-6 border border-[#E5D8C8] bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-2xl">{request.reference}</h2>
-          <p className="text-xs text-[#6B5A4E]">Order {request.order_number} · {CATEGORY_LABELS[request.request_category] || (request.request_type === "EXCHANGE" ? "Exchange" : "Return")}{request.issue_type ? ` · ${ISSUE_LABELS[request.issue_type]}` : ""}</p>
-        </div>
-        <div className="flex items-center gap-3"><RequestStatusBadge status={status} /><ApprovalPill row={request} /><button className={button} onClick={onClose}>CLOSE PANEL</button></div>
-      </div>
-
-      <dl className="mt-4 grid gap-x-6 gap-y-2 border border-[#E5D8C8] bg-[#FCF8F2] p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+    <AdminModal
+      large
+      open
+      onClose={onClose}
+      title={request.reference}
+      description={`Order ${request.order_number} · ${CATEGORY_LABELS[request.request_category] || (request.request_type === "EXCHANGE" ? "Exchange" : "Return")}${request.issue_type ? ` · ${ISSUE_LABELS[request.issue_type]}` : ""}`}
+      headerExtra={<div className="mt-2 flex flex-wrap items-center gap-2"><RequestStatusBadge status={status} /><ApprovalPill row={request} /></div>}
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+        <div className="min-w-0 break-words p-4 sm:p-6 lg:overflow-y-auto">
+      <dl className="grid gap-x-6 gap-y-2 border border-[#E5D8C8] bg-white p-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
         <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">SUBMITTED</dt><dd>{formatDateTime(request.requested_at)}</dd></div>
         <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">CUSTOMER SUBMISSION DEADLINE</dt><dd>{request.customer_submission_deadline ? formatDateTime(request.customer_submission_deadline) : "None set"}{request.customer_window_remaining_seconds === 0 && request.customer_submission_deadline ? " (closed to new customer requests)" : ""}</dd></div>
         <div><dt className="font-bold tracking-[0.1em] text-[#6B5A4E]">ADMIN APPROVAL DEADLINE</dt><dd>{request.admin_approval_deadline ? formatDateTime(request.admin_approval_deadline) : "No SLA for this request type"}</dd></div>
@@ -297,8 +309,7 @@ function Detail({ id, onClose, onChanged }) {
         </p>
       )}
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div className="space-y-3 text-sm">
+      <div className="mt-5 space-y-3 text-sm">
           <h3 className="text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">CUSTOMER & PAYMENT</h3>
           <p>{request.customer_name} · {request.customer_phone}{request.customer_email ? ` · ${request.customer_email}` : ""}</p>
           <p>Payment status: {request.payment_status}</p>
@@ -350,14 +361,39 @@ function Detail({ id, onClose, onChanged }) {
           {request.refunds.length > 0 && (
             <ul className="text-xs">
               {request.refunds.map((refund) => (
-                <li key={refund.id}>Refund {formatMoney(refund.amount_paise / 100)} · {refund.status}{refund.razorpay_refund_id ? ` · ${refund.razorpay_refund_id}` : ""}{refund.failure_reason ? ` · ${refund.failure_reason}` : ""}</li>
+                <li key={refund.id} className="[overflow-wrap:anywhere]">Refund {formatMoney(refund.amount_paise / 100)} · {refund.status}{refund.razorpay_refund_id ? ` · ${refund.razorpay_refund_id}` : ""}{refund.failure_reason ? ` · ${refund.failure_reason}` : ""}</li>
               ))}
             </ul>
           )}
           {request.replacement_order_number && <p className="text-xs">Replacement order: {request.replacement_order_number} · delivery status {request.replacement_shipping_status} (tracked separately from the original order)</p>}
         </div>
 
-        <div className="space-y-4">
+      {request.notifications?.length > 0 && (
+        <>
+          <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">EMAILS</h3>
+          <ul className="mt-2 space-y-1 text-xs">
+            {request.notifications.map((mail, index) => (
+              <li key={`${mail.template_key}-${index}`}>
+                {mail.template_key.replace(/_/g, " ").toLowerCase()} · {mail.recipient_type.toLowerCase()} · {mail.status.toLowerCase()}{mail.skip_reason ? ` (${mail.skip_reason.replace(/_/g, " ").toLowerCase()})` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">HISTORY</h3>
+      <ol className="mt-2 space-y-2 border-l border-[#E5D8C8] pl-4 text-xs">
+        {request.history.map((event) => (
+          <li key={event.id}>
+            <span className="font-semibold">{event.event_type.replace(/_/g, " ")}</span>
+            {event.to_status ? ` → ${STATUS_LABELS[event.to_status] || event.to_status}` : ""} · {event.actor_type}{event.note ? ` · ${event.note}` : ""}
+            <span className="block text-[#9A8B7E]">{formatDateTime(event.created_at)}</span>
+          </li>
+        ))}
+      </ol>
+        </div>
+
+        <div ref={actionsRef} className="min-w-0 space-y-4 break-words rounded-none! border-t border-[#E5D8C8] bg-white p-4 sm:p-6 lg:overflow-y-auto lg:border-l lg:border-t-0">
           <h3 className="text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">ACTIONS</h3>
           {next.length === 0 && <p className="text-sm text-[#6B5A4E]">No further actions. This request is closed.</p>}
           <Field label="Note (shown to the customer where relevant)">
@@ -365,7 +401,7 @@ function Detail({ id, onClose, onChanged }) {
           </Field>
 
           {status === "REQUESTED" && (
-            <p className="text-xs text-[#6B5A4E]">Review the items, quantities and the customer&apos;s description on the left before deciding. A reason is required to reject.</p>
+            <p className="text-xs text-[#6B5A4E]">Review the items, quantities and the customer&apos;s description in the request details before deciding. A reason is required to reject.</p>
           )}
           {status === "REQUESTED" && (
             <div className="flex flex-wrap gap-2">
@@ -519,30 +555,9 @@ function Detail({ id, onClose, onChanged }) {
           )}
         </div>
       </div>
-
-      {request.notifications?.length > 0 && (
-        <>
-          <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">EMAILS</h3>
-          <ul className="mt-2 space-y-1 text-xs">
-            {request.notifications.map((mail, index) => (
-              <li key={`${mail.template_key}-${index}`}>
-                {mail.template_key.replace(/_/g, " ").toLowerCase()} · {mail.recipient_type.toLowerCase()} · {mail.status.toLowerCase()}{mail.skip_reason ? ` (${mail.skip_reason.replace(/_/g, " ").toLowerCase()})` : ""}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <h3 className="mt-6 text-[10px] font-bold tracking-[0.14em] text-[#6B5A4E]">HISTORY</h3>
-      <ol className="mt-2 space-y-2 border-l border-[#E5D8C8] pl-4 text-xs">
-        {request.history.map((event) => (
-          <li key={event.id}>
-            <span className="font-semibold">{event.event_type.replace(/_/g, " ")}</span>
-            {event.to_status ? ` → ${STATUS_LABELS[event.to_status] || event.to_status}` : ""} · {event.actor_type}{event.note ? ` · ${event.note}` : ""}
-            <span className="block text-[#9A8B7E]">{formatDateTime(event.created_at)}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
+      <div className="border-t border-[#E5D8C8] p-3 lg:hidden">
+        <button type="button" className={`${button} w-full`} onClick={() => actionsRef.current?.scrollIntoView({ block: "start" })}>GO TO ACTIONS</button>
+      </div>
+    </AdminModal>
   );
 }
