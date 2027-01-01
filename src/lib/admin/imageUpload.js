@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/apiClient";
+import { apiRequest, storeUploadedImagePath } from "@/lib/apiClient";
 
 const ALLOWED_IMAGE_TYPES = {
   ".jpg": "image/jpeg",
@@ -31,17 +31,20 @@ export async function uploadProductImages(productId, files) {
   });
 }
 
-export async function uploadVariantImage(productId, variantId, file) {
+// Saves a variant's whole gallery in one request. `images` is the wanted order:
+// saved ones carry `url`, newly picked ones carry `file`.
+export async function saveVariantImages(productId, variantId, images) {
   const formData = new FormData();
-  formData.append("image", file);
-  return apiRequest(`admin/products/${productId}/variants/${variantId}/image`, {
-    method: "POST",
-    body: formData,
+  let fileCount = 0;
+  const order = images.map((image) => {
+    if (!image.file) return storeUploadedImagePath(image.url);
+    formData.append("images", image.file);
+    fileCount += 1;
+    return `new:${fileCount - 1}`;
   });
-}
-
-export async function removeVariantImage(productId, variantId) {
-  return apiRequest(`admin/products/${productId}/variants/${variantId}/image`, {
-    method: "DELETE",
+  formData.append("order", JSON.stringify(order));
+  return apiRequest(`admin/products/${productId}/variants/${variantId}/images`, {
+    method: "PUT",
+    body: formData,
   });
 }

@@ -37,9 +37,16 @@ function getMidpoint(first, second) {
 
 export default function ProductImageGallery({
   productName,
-  images,
+  images: requestedImages,
   badge,
 }) {
+  // A file that fails to load is skipped, never shown as a broken image.
+  const [failedImages, setFailedImages] = useState([]);
+  const images = requestedImages.filter((image) => !failedImages.includes(image));
+  const markFailed = (image) =>
+    setFailedImages((current) =>
+      current.includes(image) ? current : [...current, image],
+    );
   const visibleBadge = isSupportedProductBadge(badge) ? badge : null;
   const [selectedImage, setSelectedImage] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -456,6 +463,7 @@ export default function ProductImageGallery({
           >
             <Image
               src={activeImage}
+              onError={() => markFailed(activeImage)}
               alt={productName}
               fill
               priority
@@ -522,6 +530,7 @@ export default function ProductImageGallery({
                 >
                   <Image
                     src={image}
+                    onError={() => markFailed(image)}
                     alt={`${productName} image ${index + 1}`}
                     fill
                     unoptimized={isRemoteImage(image)}

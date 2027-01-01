@@ -17,17 +17,18 @@ import VariantImageField from "@/components/admin/common/VariantImageField";
 import VariantStockStatus from "@/components/product/VariantStockStatus";
 import {
   createLocalImagePreview,
-  removeVariantImage,
+  saveVariantImages,
   uploadProductImages,
-  uploadVariantImage,
 } from "@/lib/admin/imageUpload";
 import {
   removeRowImage,
   restorePendingImages,
-  rowPreviewUrl,
   rowStockItem,
-  selectRowImage,
   syncVariantImages,
+  addRowImages,
+  MAX_VARIANT_IMAGES,
+  moveRowImage,
+  rowImagesChanged,
   variantImageState,
 } from "@/lib/admin/variantRows";
 import {
@@ -397,26 +398,27 @@ export default function ProductsPage() {
   };
   useEffect(() => releaseVariantPreviews, []);
 
-  const selectVariantImage = (rowKey, file) => {
-    let previewUrl;
+  const changeVariantRows = (change) => {
+    setForm((current) => ({ ...current, variants: change(current.variants) }));
+  };
+
+  const selectVariantImages = (row, files) => {
+    if (row.images.length + files.length > MAX_VARIANT_IMAGES) {
+      toast.error(`A variant can have a maximum of ${MAX_VARIANT_IMAGES} images.`);
+      return;
+    }
+    const added = [];
     try {
-      previewUrl = createLocalImagePreview(file);
+      for (const file of files) {
+        added.push({ file, preview: createLocalImagePreview(file) });
+      }
     } catch (error) {
+      for (const image of added) URL.revokeObjectURL(image.preview);
       toast.error(error.message);
       return;
     }
-    variantPreviewsRef.current.add(previewUrl);
-    setForm((current) => ({
-      ...current,
-      variants: selectRowImage(current.variants, rowKey, file, previewUrl),
-    }));
-  };
-
-  const clearVariantImage = (rowKey) => {
-    setForm((current) => ({
-      ...current,
-      variants: removeRowImage(current.variants, rowKey),
-    }));
+    for (const image of added) variantPreviewsRef.current.add(image.preview);
+    changeVariantRows((rows) => addRowImages(rows, row.rowKey, added));
   };
 
   const openAdd = () => {
@@ -696,15 +698,14 @@ export default function ProductsPage() {
       );
       let product = response.data.product;
       const savedVariants = product.variants || [];
-      if (form.variants.some((row) => row.imageFile || row.imageRemoved)) {
+      if (form.variants.some(rowImagesChanged)) {
         setUploadStatus("Saving variant images...");
       }
       const variantImages = await syncVariantImages({
         productId: product.id,
         rows: form.variants,
         savedVariants,
-        upload: uploadVariantImage,
-        remove: removeVariantImage,
+        save: saveVariantImages,
       });
       product = variantImages.product ?? product;
 
@@ -1447,15 +1448,22 @@ export default function ProductsPage() {
                         </details>
                         <div className="mt-3">
                           <VariantImageField
-                            label={`Image for variant ${index + 1}`}
-                            previewUrl={rowPreviewUrl(variant)}
-                            hasPendingFile={Boolean(variant.imageFile)}
-                            markedForRemoval={variant.imageRemoved}
+                            label={`Images for variant ${index + 1}`}
+                            images={variant.images}
                             disabled={isSaving}
-                            onSelect={(file) =>
-                              selectVariantImage(variant.rowKey, file)
+                            onSelect={(files) =>
+                              selectVariantImages(variant, files)
                             }
-                            onRemove={() => clearVariantImage(variant.rowKey)}
+                            onRemove={(position) =>
+                              changeVariantRows((rows) =>
+                                removeRowImage(rows, variant.rowKey, position),
+                              )
+                            }
+                            onMove={(position, offset) =>
+                              changeVariantRows((rows) =>
+                                moveRowImage(rows, variant.rowKey, position, offset),
+                              )
+                            }
                           />
                         </div>
                       </div>

@@ -17,6 +17,10 @@ const { default: VariantStockStatus } = await import(
 const { default: VariantImageField } = await import(
   "../src/components/admin/common/VariantImageField.jsx"
 );
+const variantImages = await import("../src/utils/variantImages.js");
+const { default: ProductImageGallery } = await import(
+  "../src/components/product/ProductImageGallery.jsx"
+);
 process.env.NEXT_PUBLIC_API_URL ??= "http://localhost:5050/api";
 const { createLocalImagePreview } = await import(
   "../src/lib/admin/imageUpload.js"
@@ -144,113 +148,177 @@ test("quantity is held between one and the selected variant's stock", () => {
   assert.equal(selection.clampQuantity(4, 0), 1);
 });
 
-const row = (rowKey, value, extra = {}) => ({
+const row = (rowKey, value, urls = [], extra = {}) => ({
   rowKey,
   value,
   stock: "4",
   reservedStock: 0,
-  ...rows.variantImageState(),
+  ...rows.variantImageState({ image_urls: urls }),
   ...extra,
 });
+const picked = (name) => ({ file: name, preview: `blob:${name}` });
+const sources = (target) => target.images.map((image) => image.preview || image.url);
 
-test("select, replace, discard and remove affect only the addressed row", () => {
-  let list = [row("r1", "A", { imageUrl: "/a.png" }), row("r2", "B")];
-  list = rows.selectRowImage(list, "r1", "file-1", "blob:1");
-  list = rows.selectRowImage(list, "r1", "file-2", "blob:2");
-  assert.equal(rows.rowPreviewUrl(list[0]), "blob:2");
-  assert.equal(rows.rowPreviewUrl(list[1]), null);
-
-  list = rows.removeRowImage(list, "r1");
-  assert.equal(rows.rowPreviewUrl(list[0]), "/a.png");
-  list = rows.removeRowImage(list, "r1");
-  assert.equal(rows.rowPreviewUrl(list[0]), null);
-  assert.equal(list[0].imageRemoved, true);
-  assert.equal(list[1].imageRemoved, false);
+test("gallery edits affect only the addressed row and stop at five", () => {
+  let list = [row("r1", "A", ["/a1.png", "/a2.png"]), row("r2", "B")];
+  assert.equal(rows.rowImagesChanged(list[0]), false);
+  list = rows.addRowImages(list, "r1", [picked("x"), picked("y"), picked("z")]);
+  assert.equal(list[0].images.length, 5);
+  list = rows.addRowImages(list, "r1", [picked("sixth")]);
+  assert.equal(list[0].images.length, 5);
+  list = rows.removeRowImage(list, "r1", 1);
+  list = rows.addRowImages(list, "r1", [picked("w")]);
+  list = rows.moveRowImage(list, "r1", 1, -1);
+  list = rows.moveRowImage(list, "r1", 0, -1);
+  assert.deepEqual(sources(list[0]), ["blob:x", "/a1.png", "blob:y", "blob:z", "blob:w"]);
+  assert.equal(rows.rowImagesChanged(list[0]), true);
+  assert.equal(rows.rowImagesChanged(list[1]), false);
 });
 
-test("pending images reach the right variant after reorder and delete", async () => {
+test("reordering or clearing saved images counts as a change", () => {
+  const start = [row("r", "A", ["/1.png", "/2.png"])];
+  assert.equal(rows.rowImagesChanged(rows.moveRowImage(start, "r", 0, 1)[0]), true);
+  const cleared = rows.removeRowImage(rows.removeRowImage(start, "r", 0), "r", 0);
+  assert.equal(rows.rowImagesChanged(cleared[0]), true);
+});
+
+test("changed galleries reach the right variant after reorder and delete", async () => {
   // Rows were reordered and one deleted; the server lists them differently.
   const list = [
-    row("new-2", "C", { imageFile: "file-C" }),
-    row("new-1", "B", { imageFile: "file-B" }),
-    row("id-a", "A", { id: "id-a", imageRemoved: true }),
+    row("new-2", "C", [], { images: [picked("C")] }),
+    row("new-1", "B", [], { images: [picked("B")] }),
+    row("id-a", "A", ["/a.png"], { id: "id-a", images: [] }),
+    row("id-d", "D", ["/d.png"], { id: "id-d" }),
   ];
   const savedVariants = [
     { id: "id-a", size: "A" },
     { id: "id-b", size: "B" },
     { id: "old", size: "C", active: false },
     { id: "id-c", size: "C", active: true },
+    { id: "id-d", size: "D" },
   ];
   const calls = [];
   const result = await rows.syncVariantImages({
     productId: "p",
     rows: list,
     savedVariants,
-    upload: async (_product, id, file) => {
-      calls.push([id, file]);
-      return { data: { product: { id: "p" } } };
-    },
-    remove: async (_product, id) => {
-      calls.push([id, "remove"]);
+    save: async (_product, id, images) => {
+      calls.push([id, images.map((image) => image.file)]);
       return { data: { product: { id: "p" } } };
     },
   });
   assert.deepEqual(calls, [
-    ["id-c", "file-C"],
-    ["id-b", "file-B"],
-    ["id-a", "remove"],
+    ["id-c", ["C"]],
+    ["id-b", ["B"]],
+    ["id-a", []],
   ]);
   assert.deepEqual(result.failed, []);
 });
 
-test("a failed upload stays pending on its own variant only", async () => {
+test("a failed save stays pending on its own variant only", async () => {
   const list = [
-    row("new-1", "A", { imageFile: "file-A", imagePreview: "blob:a" }),
-    row("new-2", "B", { imageFile: "file-B", imagePreview: "blob:b" }),
+    row("new-1", "A", [], { images: [picked("A")] }),
+    row("new-2", "B", [], { images: [picked("B")] }),
   ];
   const { failed } = await rows.syncVariantImages({
     productId: "p",
     rows: list,
     savedVariants: [{ id: "1", size: "A" }, { id: "2", size: "B" }],
-    upload: async (_product, id) => {
+    save: async (_product, id) => {
       if (id === "2") throw new Error("nope");
       return { data: { product: {} } };
     },
   });
   const restored = rows.restorePendingImages(
-    [row("1", "A", { id: "1" }), row("2", "B", { id: "2" })],
+    [row("1", "A", ["/a.png"], { id: "1" }), row("2", "B", [], { id: "2" })],
     failed,
   );
-  assert.equal(restored[0].imageFile, null);
-  assert.equal(restored[1].imageFile, "file-B");
+  assert.deepEqual(sources(restored[0]), ["/a.png"]);
+  assert.deepEqual(sources(restored[1]), ["blob:B"]);
+  assert.equal(rows.rowImagesChanged(restored[1]), true);
+});
+
+test("a variant's images are its own list, else its single image, else none", () => {
+  const { variantImageUrls } = variantImages;
+  assert.deepEqual(variantImageUrls({ image_urls: ["/1", "/2"], image_url: "/1" }), ["/1", "/2"]);
+  assert.deepEqual(variantImageUrls({ image_url: "/old" }), ["/old"]);
+  assert.deepEqual(variantImageUrls({ image_urls: [], image_url: null }), []);
+  assert.deepEqual(variantImageUrls(null), []);
+});
+
+const renderGallery = (images) =>
+  renderToStaticMarkup(
+    createElement(ProductImageGallery, { productName: "P", images }),
+  );
+
+test("the gallery lists product images first, then the selected variant's", () => {
+  const { galleryImageUrls } = variantImages;
+  const product = ["/p1.png", "/p2.png"];
+  const red = { image_urls: ["/r1.png", "/r2.png"] };
+  const blue = { image_urls: ["/b1.png"] };
+
+  assert.deepEqual(galleryImageUrls(product, red), [...product, "/r1.png", "/r2.png"]);
+  assert.deepEqual(galleryImageUrls(product, blue), [...product, "/b1.png"]);
+  assert.deepEqual(galleryImageUrls(product, { image_urls: [], image_url: null }), product);
+  assert.deepEqual(galleryImageUrls(product, null), product);
+  assert.deepEqual(galleryImageUrls([], red), red.image_urls);
+  assert.deepEqual(galleryImageUrls(product, { image_url: "/old.png" }), [...product, "/old.png"]);
+  // The stored lists are left as they were.
+  assert.deepEqual(product, ["/p1.png", "/p2.png"]);
+  assert.deepEqual(red.image_urls, ["/r1.png", "/r2.png"]);
+});
+
+test("a repeated image URL appears once, where it first occurs", () => {
+  const { galleryImageUrls } = variantImages;
+  assert.deepEqual(
+    galleryImageUrls(["/p1.png", "/p1.png", "", null], {
+      image_urls: ["/v.png", "/p1.png", "/v.png"],
+    }),
+    ["/p1.png", "/v.png"],
+  );
+});
+
+test("the gallery renders every combined image and handles none", () => {
+  const html = renderGallery(["/p1.png", "/p2.png", "/v1.png", "/v2.png"]);
+  assert.match(html, /1 \/ 4/);
+  assert.equal(html.match(/aria-label="View product image \d"/g).length, 4);
+  assert.doesNotMatch(renderGallery(["/p1.png"]), /Next product image/);
+  assert.match(renderGallery([]), /Image not available/);
 });
 
 test("admin stock preview subtracts reservations and follows edits", () => {
-  const item = rows.rowStockItem(row("r", "A", { stock: "7", reservedStock: 3 }));
+  const item = rows.rowStockItem(row("r", "A", [], { stock: "7", reservedStock: 3 }));
   assert.equal(selection.stockMessage(item, "admin"), "Low Stock – Only 4 left");
-  assert.equal(rows.rowStockItem(row("r", "A", { stock: "" })), null);
-  assert.equal(rows.rowStockItem(row("r", "A", { stock: "-1" })), null);
+  assert.equal(rows.rowStockItem(row("r", "A", [], { stock: "" })), null);
+  assert.equal(rows.rowStockItem(row("r", "A", [], { stock: "-1" })), null);
 });
 
-test("admin image field previews, selects and offers removal", () => {
-  const empty = renderToStaticMarkup(
-    createElement(VariantImageField, { label: "Image 1", previewUrl: null }),
-  );
-  assert.doesNotMatch(empty, /<img|Remove image/);
-
-  const selected = [];
-  const tree = elements(
+test("admin image field counts, reorders, removes and locks at five", () => {
+  const field = (count, events = []) =>
     VariantImageField({
-      label: "Image 1",
-      previewUrl: "/a.png",
-      onSelect: (file) => selected.push(file),
-      onRemove: () => selected.push("removed"),
-    }),
+      label: "Images 1",
+      images: Array.from({ length: count }, (_, i) => ({ url: `/${i}.png` })),
+      onSelect: (files) => events.push(["select", files]),
+      onRemove: (i) => events.push(["remove", i]),
+      onMove: (i, offset) => events.push(["move", i, offset]),
+    });
+  const input = (tree) => elements(tree).find((element) => element.type === "input");
+
+  assert.match(renderToStaticMarkup(field(3)), /3\/5 images/);
+  assert.equal(input(field(4)).props.disabled, false);
+  assert.equal(input(field(5)).props.disabled, true);
+
+  const events = [];
+  const tree = field(2, events);
+  input(tree).props.onChange({ currentTarget: { files: ["f"], value: "x" } });
+  const buttons = elements(tree).filter((element) => element.type === "button");
+  assert.deepEqual(
+    buttons.map((button) => Boolean(button.props.disabled)),
+    [true, false, false, false, false, true],
   );
-  const input = tree.find((element) => element.type === "input");
-  input.props.onChange({ currentTarget: { files: ["file"], value: "x" } });
-  tree.find((element) => element.type === "button").props.onClick();
-  assert.deepEqual(selected, ["file", "removed"]);
+  buttons[2].props.onClick();
+  buttons[4].props.onClick();
+  assert.deepEqual(events, [["select", ["f"]], ["move", 0, 1], ["remove", 1]]);
 });
 
 test("unsupported and oversized files are rejected before upload", () => {

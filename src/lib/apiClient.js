@@ -14,6 +14,7 @@ export const API_ORIGIN = (() => {
 const MEDIA_FIELDS = new Set([
   "image",
   "image_url",
+  "image_urls",
   "product_image",
   "desktop_image",
   "mobile_image",
@@ -43,11 +44,21 @@ function mapMediaFields(value, mapValue) {
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      MEDIA_FIELDS.has(key) && typeof item === "string"
-        ? mapValue(item)
-        : mapMediaFields(item, mapValue),
+      mapMediaValue(key, item, mapValue),
     ]),
   );
+}
+
+function mapMediaValue(key, item, mapValue) {
+  if (!MEDIA_FIELDS.has(key)) return mapMediaFields(item, mapValue);
+  if (typeof item === "string") return mapValue(item);
+  // Lists of paths, such as a variant's image gallery.
+  if (Array.isArray(item)) {
+    return item.map((entry) =>
+      typeof entry === "string" ? mapValue(entry) : mapMediaFields(entry, mapValue),
+    );
+  }
+  return mapMediaFields(item, mapValue);
 }
 
 function resolveUploadedImageUrl(value) {
@@ -55,7 +66,7 @@ function resolveUploadedImageUrl(value) {
   return new URL(value, API_ORIGIN).toString();
 }
 
-function storeUploadedImagePath(value) {
+export function storeUploadedImagePath(value) {
   if (!API_ORIGIN || !/^https?:\/\//i.test(value)) return value;
   try {
     const imageUrl = new URL(value);

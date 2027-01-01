@@ -28,6 +28,7 @@ import {
   findSelectedVariant,
   getVariantValue,
 } from "@/utils/variantSelection";
+import { galleryImageUrls } from "@/utils/variantImages";
 
 export default function ProductDetails({ product }) {
   const router = useRouter();
@@ -46,6 +47,12 @@ export default function ProductDetails({ product }) {
     selectedVariantId,
   );
   const selectedVariant = getVariantValue(selectedVariantDetails);
+  const productImages = product.images?.length
+    ? product.images
+    : product.image
+      ? [product.image]
+      : [];
+  const galleryImages = galleryImageUrls(productImages, selectedVariantDetails);
   const sku =
     selectedVariantDetails?.sku || getDisplayableProductSku(product.sku);
   const availableStock = hasVariants
@@ -227,15 +234,11 @@ export default function ProductDetails({ product }) {
               LEFT - PRODUCT GALLERY
           ========================= */}
           <div className="relative mx-auto w-full max-w-[400px]">
+            {/* Keyed by variant, so switching starts again at its first image. */}
             <ProductImageGallery
+              key={selectedVariantDetails?.id ?? product.id}
               productName={product.name}
-              images={
-                product.images?.length
-                  ? product.images
-                  : product.image
-                    ? [product.image]
-                    : []
-              }
+              images={galleryImages}
               badge={product.badge}
             />
             <button
