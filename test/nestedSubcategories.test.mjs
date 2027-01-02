@@ -210,3 +210,13 @@ test("the section is hidden without a subcategory or nested subcategories", () =
     "",
   );
 });
+
+test("a click scrolls to the styles when there are some, otherwise to the products", () => {
+  const target = (subcategorySlug, nestedSlug = null) =>
+    selection.selectionScrollTarget(category, { subcategorySlug, nestedSlug });
+  assert.equal(target("earrings"), "nested");
+  assert.equal(target("earrings", "jhumkas"), "products");
+  assert.equal(target("necklaces"), "products");
+  assert.equal(target("bangles"), "products");
+  assert.equal(target(null), "products");
+});

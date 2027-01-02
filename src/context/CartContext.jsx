@@ -18,6 +18,7 @@ import {
 } from "@/utils/catalogProduct";
 import {
   getAvailableStock,
+  getMainProductStockItem,
   getStockStatus,
 } from "@/utils/productAvailability";
 
@@ -92,7 +93,6 @@ function getLiveProductAvailability(
   product,
   variantId,
   requiresVariant = false,
-  missingVariantMessage,
 ) {
   if (!product || product.active === false) {
     return unavailableAvailability(
@@ -100,7 +100,7 @@ function getLiveProductAvailability(
     );
   }
 
-  let stockItem = product;
+  let stockItem = getMainProductStockItem(product);
   if (variantId) {
     const variant = Array.isArray(product.variants)
       ? product.variants.find(
@@ -113,14 +113,10 @@ function getLiveProductAvailability(
       );
     }
     stockItem = variant;
-  } else if (
-    (Array.isArray(product.variants) &&
-      product.variants.some((variant) => variant.active !== false)) ||
-    requiresVariant
-  ) {
+  } else if (requiresVariant) {
+    // A saved variant line without its ID must not fall back to the main product.
     return unavailableAvailability(
-      missingVariantMessage ||
-        "Select a product variant before continuing to checkout.",
+      "The selected variant cannot be verified. Remove it and select it again.",
     );
   }
 
@@ -195,7 +191,6 @@ export function CartProvider({ children }) {
             product,
             entry.productSnapshot.variantId,
             Boolean(entry.variant),
-            "The selected variant cannot be verified. Remove it and select it again.",
           );
           return [key, availability];
         } catch (error) {
@@ -281,8 +276,6 @@ export function CartProvider({ children }) {
         const availability = getLiveProductAvailability(
           currentProduct,
           variantId,
-          false,
-          "Select a product variant before continuing to checkout.",
         );
         if (availability.state !== "available") {
           return { valid: false, message: availability.message };
@@ -345,10 +338,6 @@ export function CartProvider({ children }) {
     }
     if (productSnapshot.stock <= 0) {
       console.error("Cannot add an out-of-stock product to the cart.");
-      return false;
-    }
-    if (Array.isArray(product.variants) && product.variants.length && !variant) {
-      console.error("Select a product variant before adding it to the cart.");
       return false;
     }
     const productId = productSnapshot.id;

@@ -9,6 +9,7 @@ import AdminModal from "@/components/admin/common/AdminModal";
 import ConfirmDialog from "@/components/admin/common/ConfirmDialog";
 import SaveActions from "@/components/admin/common/SaveActions";
 import SaveProgress from "@/components/admin/common/SaveProgress";
+import TableThumbnail from "@/components/admin/common/TableThumbnail";
 import AdminTable, {
   AdminSearch,
   StatusBadge,
@@ -300,6 +301,7 @@ export default function SubcategoriesPage() {
         ) : (
           <AdminTable
             columns={[
+              "Image",
               "Subcategory",
               "Parent",
               "Slug",
@@ -310,6 +312,9 @@ export default function SubcategoriesPage() {
             emptyTitle="No subcategories found"
             rows={filtered.map((item) => (
               <tr key={item.id} className="border-b border-[#E5D8C8]">
+                <td className="px-4 py-3">
+                  <TableThumbnail src={item.product_image_url} />
+                </td>
                 <td className="px-4 py-4">
                   <p className="font-heading text-base">{item.name}</p>
                 </td>

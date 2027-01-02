@@ -1,7 +1,7 @@
 import { getProductBadge } from "@/utils/productBadge";
 import {
   getAvailableStock,
-  getProductStockStatus,
+  getMainProductStockItem,
   getStockStatus,
 } from "@/utils/productAvailability";
 
@@ -23,7 +23,8 @@ export function createProductSnapshot(product, selectedVariant = null) {
   const id = String(product.id || "");
   const slug = typeof product.slug === "string" ? product.slug : "";
   const name = typeof product.name === "string" ? product.name : "";
-  const variant = Array.isArray(product.variants)
+  // No selected variant means the main product itself.
+  const variant = selectedVariant && Array.isArray(product.variants)
     ? product.variants.find(
         (candidate) => getVariantValue(candidate) === selectedVariant,
       )
@@ -40,9 +41,11 @@ export function createProductSnapshot(product, selectedVariant = null) {
     (typeof product.image === "string" ? product.image : null) ||
     (typeof firstImage === "string" ? firstImage : firstImage?.image_url) ||
     null;
+  // A variant with its own price never borrows the main product's MRP.
   const originalPrice =
-    getFinitePrice(variant?.original_price ?? variant?.originalPrice) ??
-    getFinitePrice(product.originalPrice ?? product.original_price);
+    variant && getFinitePrice(variant.price) !== null
+      ? getFinitePrice(variant.original_price ?? variant.originalPrice)
+      : getFinitePrice(product.originalPrice ?? product.original_price);
   const category =
     typeof product.category === "string"
       ? product.category
@@ -63,10 +66,8 @@ export function createProductSnapshot(product, selectedVariant = null) {
     sku: variant?.sku || product.sku || null,
     variantId: variant?.id || null,
     variantName: selectedVariant,
-    stock: getAvailableStock(variant || product),
-    stockStatus: variant
-      ? getStockStatus(variant)
-      : getProductStockStatus(product),
+    stock: getAvailableStock(variant || getMainProductStockItem(product)),
+    stockStatus: getStockStatus(variant || getMainProductStockItem(product)),
     badge: getProductBadge(product),
     href: product.href || `/product/${encodeURIComponent(slug)}`,
   };

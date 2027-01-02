@@ -32,6 +32,19 @@ export function resolveCategorySelection(category, searchParams) {
   return { subcategory, nested };
 }
 
+// Where a click on this selection should scroll to: a subcategory with styles
+// shows them first; every other choice goes straight to the products.
+export function selectionScrollTarget(
+  category,
+  { subcategorySlug = null, nestedSlug = null } = {},
+) {
+  if (nestedSlug) return "products";
+  const subcategory = category?.subcategories?.find(
+    (item) => item.slug === subcategorySlug,
+  );
+  return subcategory?.nested_subcategories?.length ? "nested" : "products";
+}
+
 // Returns the new query string (with leading "?" or "") for a selection change.
 // Changing the subcategory always drops the nested selection.
 export function buildSelectionSearch(

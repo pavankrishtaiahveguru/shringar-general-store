@@ -8,6 +8,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const selection = await import("../src/utils/variantSelection.js");
 const rows = await import("../src/lib/admin/variantRows.js");
+const availability = await import("../src/utils/productAvailability.js");
 const { default: VariantSelector } = await import(
   "../src/components/product/VariantSelector.jsx"
 );
@@ -137,7 +138,7 @@ test("selection drives price, SKU, stock and the cart's variant ID", () => {
   assert.equal(snapshot.price, 150);
   assert.equal(snapshot.sku, "SKU-b");
   assert.equal(snapshot.stock, 2);
-  assert.equal(selection.findSelectedVariant(variants, "gone").id, "a");
+  assert.equal(selection.findSelectedVariant(variants, "gone"), null);
   assert.equal(selection.findSelectedVariant([], "a"), null);
 });
 
@@ -251,31 +252,106 @@ const renderGallery = (images) =>
     createElement(ProductImageGallery, { productName: "P", images }),
   );
 
-test("the gallery lists product images first, then the selected variant's", () => {
+test("the gallery shows the selected variant's images, else the product's", () => {
   const { galleryImageUrls } = variantImages;
   const product = ["/p1.png", "/p2.png"];
   const red = { image_urls: ["/r1.png", "/r2.png"] };
-  const blue = { image_urls: ["/b1.png"] };
 
-  assert.deepEqual(galleryImageUrls(product, red), [...product, "/r1.png", "/r2.png"]);
-  assert.deepEqual(galleryImageUrls(product, blue), [...product, "/b1.png"]);
-  assert.deepEqual(galleryImageUrls(product, { image_urls: [], image_url: null }), product);
+  assert.deepEqual(galleryImageUrls(product, red), ["/r1.png", "/r2.png"]);
   assert.deepEqual(galleryImageUrls(product, null), product);
-  assert.deepEqual(galleryImageUrls([], red), red.image_urls);
-  assert.deepEqual(galleryImageUrls(product, { image_url: "/old.png" }), [...product, "/old.png"]);
+  assert.deepEqual(galleryImageUrls(product, { image_urls: [], image_url: null }), product);
+  assert.deepEqual(galleryImageUrls(product, { image_url: "/old.png" }), ["/old.png"]);
+  assert.deepEqual(galleryImageUrls([], null), []);
   // The stored lists are left as they were.
   assert.deepEqual(product, ["/p1.png", "/p2.png"]);
-  assert.deepEqual(red.image_urls, ["/r1.png", "/r2.png"]);
 });
 
-test("a repeated image URL appears once, where it first occurs", () => {
+test("a repeated image URL appears once in either gallery", () => {
   const { galleryImageUrls } = variantImages;
+  assert.deepEqual(galleryImageUrls(["/p.png", "/p.png", "", null], null), ["/p.png"]);
   assert.deepEqual(
-    galleryImageUrls(["/p1.png", "/p1.png", "", null], {
-      image_urls: ["/v.png", "/p1.png", "/v.png"],
-    }),
-    ["/p1.png", "/v.png"],
+    galleryImageUrls(["/p.png"], { image_urls: ["/v.png", "/w.png", "/v.png"] }),
+    ["/v.png", "/w.png"],
   );
+});
+
+const watch = (mainStock, variantStock) => ({
+  id: "w",
+  slug: "watch",
+  name: "Watch",
+  sku: "WT002",
+  price: 399,
+  originalPrice: 580,
+  stock: mainStock + variantStock,
+  available_stock: mainStock + variantStock,
+  product_available_stock: mainStock,
+  variants: [
+    variant("g", "Gold Design", variantStock, { price: 499, sku: "WT002-GOLD" }),
+  ],
+});
+
+test("the main product is the first choice, named after the product, with no variant ID", () => {
+  const picked = [];
+  const props = {
+    variants: watch(0, 12).variants,
+    selectedId: null,
+    basePrice: 399,
+    mainOption: { name: "Leopard Oval WATCH", price: 399, available_stock: 0, image_url: "/p1.png" },
+    onSelect: (id) => picked.push(id),
+  };
+  const buttons = elements(VariantSelector(props)).filter((e) => e.type === "button");
+  assert.deepEqual(buttons.map((b) => b.props["aria-pressed"]), [true, false]);
+  assert.equal(buttons[0].props["aria-label"], "Leopard Oval WATCH, out of stock");
+  buttons[1].props.onClick();
+  buttons[0].props.onClick();
+  assert.deepEqual(picked, ["g", null]);
+
+  const html = renderToStaticMarkup(createElement(VariantSelector, props));
+  assert.ok(html.indexOf(">Leopard Oval WATCH<") < html.indexOf(">Gold Design<"));
+  assert.doesNotMatch(html, /Main Product/);
+  assert.match(html, /399/);
+  assert.match(html, /499/);
+});
+
+test("a long product name is clamped visually but kept in full for assistive tech", () => {
+  const name = "Antique Gold Finish Temple Jewellery Bridal Necklace Set With Earrings";
+  const [first] = elements(
+    VariantSelector({
+      variants: watch(3, 12).variants,
+      selectedId: null,
+      mainOption: { name, price: 399, available_stock: 3 },
+      onSelect: () => {},
+    }),
+  ).filter((e) => e.type === "button");
+  assert.equal(first.props["aria-label"], name);
+  assert.equal(first.props.title, name);
+  const label = elements(first).find((e) => e.props.children === name);
+  assert.match(label.props.className, /line-clamp-3/);
+  assert.match(label.props.className, /break-words/);
+});
+
+test("the cart takes the main product's own price, SKU and stock", () => {
+  const main = createProductSnapshot(watch(3, 12), null);
+  assert.deepEqual(
+    [main.variantId, main.price, main.sku, main.stock, main.originalPrice],
+    [null, 399, "WT002", 3, 580],
+  );
+  const gold = createProductSnapshot(watch(3, 12), "Gold Design");
+  assert.deepEqual(
+    [gold.variantId, gold.price, gold.sku, gold.stock],
+    ["g", 499, "WT002-GOLD", 12],
+  );
+  assert.equal(gold.originalPrice, null, "not the main product's MRP");
+  assert.equal(createProductSnapshot(watch(0, 12), null).stock, 0);
+  assert.equal(createProductSnapshot(watch(5, 0), null).stock, 5);
+});
+
+test("a listing is sold out only when the main product and every variant are", () => {
+  const status = (main, extra) => availability.getProductStockStatus(watch(main, extra));
+  assert.equal(status(0, 0), "out_of_stock");
+  assert.equal(status(0, 12), null);
+  assert.equal(status(12, 0), null);
+  assert.equal(availability.getProductAvailableStock(watch(3, 12)), 15);
 });
 
 test("the gallery renders every combined image and handles none", () => {

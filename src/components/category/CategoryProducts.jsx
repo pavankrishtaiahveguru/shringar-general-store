@@ -34,10 +34,12 @@ export default function CategoryProducts({
   selectedSubcategory = null,
   selectedNestedSubcategory = null,
   onClearNested = null,
+  sectionRef,
 }) {
   const heading = selectedNestedSubcategory || selectedSubcategory;
   return (
     <section
+      ref={sectionRef}
       id="category-products"
       className="scroll-mt-24 bg-[#FCF8F2] pb-14 pt-5 sm:scroll-mt-32 sm:pb-20 sm:pt-6 lg:pb-24 lg:pt-8"
     >

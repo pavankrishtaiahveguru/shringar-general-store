@@ -66,7 +66,7 @@ export default function InventoryPage() {
   }, [loadInventory]);
 
   const getSelectedStock = (item, variantId) => {
-    if (!variantId) return Number(item.stock || 0);
+    if (!variantId) return Number(item.product_stock || 0);
     return Number(item.variants.find((variant) => variant.id === variantId)?.stock || 0);
   };
 
@@ -163,7 +163,7 @@ export default function InventoryPage() {
                       quantity: 1,
                       type: "Add",
                       reason: "",
-                      variant_id: item.variants?.[0]?.id || "",
+                      variant_id: "",
                     });
                   }} className="flex h-9 items-center gap-2 border border-[#E5D8C8] px-3 text-xs hover:border-[#C99524]"><FiEdit3 /> ADJUST</button>
                 </td>
@@ -178,6 +178,7 @@ export default function InventoryPage() {
             {adjusting?.variants?.length > 0 && (
               <Field label="Variant" className="sm:col-span-2">
                 <Select value={stockForm.variant_id} onChange={(event) => setStockForm({ ...stockForm, variant_id: event.target.value })}>
+                  <option value="">Main product (Stock: {adjusting.product_stock})</option>
                   {adjusting.variants.map((variant) => (
                     <option key={variant.id} value={variant.id}>{variant.variant_name}{variant.size ? ` — ${variant.size}` : ""} (Stock: {variant.stock})</option>
                   ))}

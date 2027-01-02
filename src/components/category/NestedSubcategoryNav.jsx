@@ -39,6 +39,7 @@ export default function NestedSubcategoryNav({
   nestedSubcategories = [],
   activeNested = null,
   onSelect,
+  sectionRef,
 }) {
   const shouldReduceMotion = useReducedMotionPreference();
 
@@ -46,8 +47,9 @@ export default function NestedSubcategoryNav({
 
   return (
     <section
+      ref={sectionRef}
       aria-label={`${subcategory.name} styles`}
-      className="border-b border-[#E5D8C8] bg-[#FCF8F2] py-6 sm:py-8"
+      className="scroll-mt-24 sm:scroll-mt-32 border-b border-[#E5D8C8] bg-[#FCF8F2] py-6 sm:py-8"
     >
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12">
         <div className="flex items-end justify-between gap-4">

@@ -20,6 +20,7 @@ import VariantSelector from "@/components/product/VariantSelector";
 import VariantStockStatus from "@/components/product/VariantStockStatus";
 import {
   getAvailableStock,
+  getMainProductStockItem,
   getStockStatus,
 } from "@/utils/productAvailability";
 import { getDisplayableProductSku } from "@/utils/productSku";
@@ -32,9 +33,8 @@ import { galleryImageUrls } from "@/utils/variantImages";
 
 export default function ProductDetails({ product }) {
   const router = useRouter();
-  const [selectedVariantId, setSelectedVariantId] = useState(
-    product.variants?.[0]?.id ?? null,
-  );
+  // Null is the main product, the default selection.
+  const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [buyNowQuantity, setBuyNowQuantity] = useState(1);
   const [buyNowPending, setBuyNowPending] = useState(false);
   const [addPending, setAddPending] = useState(false);
@@ -55,23 +55,17 @@ export default function ProductDetails({ product }) {
   const galleryImages = galleryImageUrls(productImages, selectedVariantDetails);
   const sku =
     selectedVariantDetails?.sku || getDisplayableProductSku(product.sku);
-  const availableStock = hasVariants
-    ? selectedVariantDetails?.active === false
-      ? 0
-      : getAvailableStock(selectedVariantDetails)
-    : getAvailableStock(product);
-  const stockStatus = hasVariants
-    ? selectedVariantDetails
-      ? getStockStatus(selectedVariantDetails)
-      : "out_of_stock"
-    : getStockStatus(product);
-  const canPurchase =
-    availableStock > 0 && (!hasVariants || Boolean(selectedVariantDetails));
+  const mainStockItem = getMainProductStockItem(product);
+  const selectedStockItem = selectedVariantDetails ?? mainStockItem;
+  const availableStock = getAvailableStock(selectedStockItem);
+  const stockStatus = getStockStatus(selectedStockItem);
+  const canPurchase = availableStock > 0;
   const displayPrice = selectedVariantDetails?.price ?? product.price;
+  // A variant with its own price never borrows the main product's MRP.
   const displayOriginalPrice =
-    selectedVariantDetails?.original_price ??
-    selectedVariantDetails?.originalPrice ??
-    product.originalPrice;
+    selectedVariantDetails?.price != null
+      ? selectedVariantDetails.original_price
+      : product.originalPrice;
 
   const inCartQuantity = (cartItems ?? [])
     .filter(
@@ -94,7 +88,7 @@ export default function ProductDetails({ product }) {
     const variant = findSelectedVariant(product.variants, variantId);
     setSelectedVariantId(variantId);
     setBuyNowQuantity((quantity) =>
-      clampQuantity(quantity, getAvailableStock(variant)),
+      clampQuantity(quantity, getAvailableStock(variant ?? mainStockItem)),
     );
   };
 
@@ -132,7 +126,7 @@ export default function ProductDetails({ product }) {
       setAddPending(true);
       const validation = await validateBuyNowSelection(
         product,
-        selectedVariantDetails.id,
+        selectedVariantDetails?.id ?? null,
         inCartQuantity + 1,
       );
       setAddPending(false);
@@ -156,16 +150,6 @@ export default function ProductDetails({ product }) {
       toast.error("This product cannot be checked out.");
       return;
     }
-    if (
-      hasVariants &&
-      (!selectedVariantDetails ||
-        !selectedVariantDetails.id ||
-        selectedVariantDetails.active === false)
-    ) {
-      toast.error("Select an available product variant.");
-      return;
-    }
-
     const quantity = Number(buyNowQuantity);
     if (!Number.isInteger(quantity) || quantity < 1) {
       toast.error("Enter a valid quantity.");
@@ -174,7 +158,7 @@ export default function ProductDetails({ product }) {
 
     setBuyNowPending(true);
     try {
-      const variantId = hasVariants ? selectedVariantDetails.id : null;
+      const variantId = selectedVariantDetails?.id ?? null;
       const validation = await validateBuyNowSelection(
         product,
         variantId,
@@ -316,7 +300,7 @@ export default function ProductDetails({ product }) {
 
             {hasVariants ? (
               <VariantStockStatus
-                item={selectedVariantDetails}
+                item={selectedStockItem}
                 className="mt-2"
               />
             ) : (
@@ -347,8 +331,15 @@ export default function ProductDetails({ product }) {
 
                 <VariantSelector
                   variants={product.variants}
-                  selectedId={selectedVariantDetails?.id}
+                  selectedId={selectedVariantDetails?.id ?? null}
                   onSelect={handleSelectVariant}
+                  basePrice={product.price}
+                  mainOption={{
+                    ...mainStockItem,
+                    name: product.name,
+                    price: product.price,
+                    image_url: productImages[0] ?? null,
+                  }}
                 />
               </div>
             )}
@@ -399,8 +390,7 @@ export default function ProductDetails({ product }) {
                   buyNowPending ||
                   !canPurchase ||
                   !product?.id ||
-                  !product?.slug ||
-                  (hasVariants && !selectedVariantDetails)
+                  !product?.slug
                 }
                 className="flex h-14 w-full items-center justify-center gap-3 rounded-xl border border-[#C99524] bg-[#C99524] px-6 font-sans text-[11px] font-bold tracking-[0.2em] text-[#21130D] transition-all duration-300 hover:border-[#E7B83E] hover:bg-[#E7B83E] disabled:cursor-not-allowed disabled:opacity-50 sm:h-12 sm:flex-1 sm:text-[10px]"
               >

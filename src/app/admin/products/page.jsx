@@ -468,6 +468,7 @@ export default function ProductsPage() {
       package_height_cm: item.package_height_cm ?? "",
       rapido_local_delivery_price: item.rapido_local_delivery_price ?? "",
       stock: item.product_stock ?? item.stock ?? 0,
+      savedStock: item.product_stock ?? item.stock ?? 0,
       active: item.active,
       images: item.images || [],
       variants,
@@ -687,6 +688,11 @@ export default function ProductsPage() {
       badges,
       variants,
     };
+    // An untouched quantity is not sent, so saving other fields cannot put back
+    // units sold while the form was open.
+    if (modal === "edit" && Number(form.stock || 0) === Number(form.savedStock)) {
+      delete payload.stock;
+    }
 
     savingRef.current = true;
     setIsSaving(true);
@@ -735,6 +741,8 @@ export default function ProductsPage() {
           ...current,
           id: product.id,
           images: product.images || [],
+          stock: product.product_stock ?? current.stock,
+          savedStock: product.product_stock ?? current.savedStock,
           variants: restorePendingImages(
             (product.variants || [])
               .filter((variant) => variant.active !== false)
@@ -1161,12 +1169,12 @@ export default function ProductsPage() {
                 min="0"
                 step="1"
                 value={form.stock || 0}
-                disabled={form.variants.length > 0}
                 onChange={(event) => setForm({ ...form, stock: event.target.value })}
               />
               {form.variants.length > 0 && (
                 <span className="mt-1 block text-xs text-[#9A8B7E]">
-                  Variant rows track stock separately.
+                  Stock of the main product, the default option. Variant rows
+                  track their own stock.
                 </span>
               )}
             </Field>
@@ -1213,7 +1221,8 @@ export default function ProductsPage() {
                   </h3>
                   <p className="mt-1 text-xs leading-5 text-[#9A8B7E]">
                     Add options such as Size or Color. Variant values are the
-                    storefront selection labels.
+                    storefront selection labels. The main product above is
+                    always the first option; do not add it again.
                   </p>
                 </div>
                 <button

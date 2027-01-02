@@ -30,10 +30,11 @@ export function stockMessage(item, audience = "customer") {
     : "In Stock – Available.";
 }
 
-// The variant the product page is showing: the chosen ID, else the first one.
+// The additional variant the product page is showing. Null means the main
+// product, which is the default and is not a variant record.
 export function findSelectedVariant(variants, selectedId) {
-  if (!Array.isArray(variants) || variants.length === 0) return null;
-  return variants.find((variant) => variant.id === selectedId) ?? variants[0];
+  if (!Array.isArray(variants)) return null;
+  return variants.find((variant) => variant.id === selectedId) ?? null;
 }
 
 export function clampQuantity(quantity, available) {

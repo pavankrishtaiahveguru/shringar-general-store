@@ -177,9 +177,6 @@ function createDirectCheckoutItem(product, selection) {
   if (selection.variantId && !variant) {
     throw new Error("The selected product variant is unavailable.");
   }
-  if (!selection.variantId && activeVariants.length > 0) {
-    throw new Error("Select a product variant before continuing to checkout.");
-  }
 
   const unitPrice = Number(variant?.price ?? product.price);
   if (!Number.isFinite(unitPrice) || unitPrice < 0) {

@@ -155,6 +155,11 @@ function ProductCard({
             SKU: {sku}
           </p>
         )}
+        {product.variants?.length > 0 && (
+          <p className="mt-1 font-sans text-[10px] text-[#9A8B7E] sm:text-xs">
+            More options available
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <div className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
             <span className="font-sans text-sm font-bold text-[#21130D]">

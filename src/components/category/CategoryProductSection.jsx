@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CategoryProducts from "./CategoryProducts";
 import SubcategoryNav from "./SubcategoryNav";
@@ -9,6 +9,7 @@ import useReducedMotionPreference from "@/hooks/useReducedMotionPreference";
 import {
   buildSelectionSearch,
   resolveCategorySelection,
+  selectionScrollTarget,
 } from "@/lib/categorySelection";
 
 export default function CategoryProductSection({ category }) {
@@ -31,7 +32,50 @@ export default function CategoryProductSection({ category }) {
   const activeSubcategory = subcategory || subcategories[0];
   const nestedSubcategories = subcategory?.nested_subcategories || [];
 
-  const navigate = ({ subcategorySlug = null, nestedSlug = null }) => {
+  const nestedRef = useRef(null);
+  const productsRef = useRef(null);
+  // Set only by a click, and used once. Renders, data loading, filtering and
+  // back/forward leave it empty, so they never move the page.
+  const pendingScroll = useRef(null);
+  const selectionKey = `${subcategory?.slug || ""}/${nested?.slug || ""}`;
+
+  const scrollToSection = useCallback(
+    (target) => {
+      const section = target === "nested" ? nestedRef : productsRef;
+      section.current?.scrollIntoView({
+        behavior: shouldReduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    },
+    [shouldReduceMotion],
+  );
+
+  // The clicked selection is on screen only after the URL has updated.
+  useEffect(() => {
+    const pending = pendingScroll.current;
+    if (pending?.key !== selectionKey) return;
+    pendingScroll.current = null;
+    scrollToSection(pending.target);
+  }, [selectionKey, scrollToSection]);
+
+  useEffect(() => {
+    const cancel = () => {
+      pendingScroll.current = null;
+    };
+    window.addEventListener("popstate", cancel);
+    return () => window.removeEventListener("popstate", cancel);
+  }, []);
+
+  const select = ({ subcategorySlug = null, nestedSlug = null }, target) => {
+    const key = `${subcategorySlug || ""}/${nestedSlug || ""}`;
+    // Clicking the current choice changes nothing, so scroll straight away.
+    if (key === selectionKey) {
+      pendingScroll.current = null;
+      scrollToSection(target);
+    } else {
+      pendingScroll.current = { key, target };
+    }
+
     const search = buildSelectionSearch(window.location.search, {
       subcategorySlug,
       nestedSlug,
@@ -41,17 +85,18 @@ export default function CategoryProductSection({ category }) {
     });
   };
 
-  const selectSubcategory = (slug) => navigate({ subcategorySlug: slug });
+  const selectSubcategory = (slug) =>
+    select(
+      { subcategorySlug: slug },
+      selectionScrollTarget(category, { subcategorySlug: slug }),
+    );
 
-  const selectNested = (slug) => {
-    navigate({ subcategorySlug: subcategory?.slug || null, nestedSlug: slug });
-    if (slug) {
-      document.getElementById("category-products")?.scrollIntoView({
-        behavior: shouldReduceMotion ? "auto" : "smooth",
-        block: "start",
-      });
-    }
-  };
+  // Any choice in the style row, including its ALL, goes on to the products.
+  const selectNested = (slug) =>
+    select(
+      { subcategorySlug: subcategory?.slug || null, nestedSlug: slug },
+      "products",
+    );
 
   return (
     <>
@@ -66,6 +111,7 @@ export default function CategoryProductSection({ category }) {
         nestedSubcategories={nestedSubcategories}
         activeNested={nested}
         onSelect={selectNested}
+        sectionRef={nestedRef}
       />
       <CategoryProducts
         key={`${subcategory?.slug || "all"}/${nested?.slug || "all"}`}
@@ -73,6 +119,7 @@ export default function CategoryProductSection({ category }) {
         selectedSubcategory={subcategory}
         selectedNestedSubcategory={nested}
         onClearNested={() => selectNested(null)}
+        sectionRef={productsRef}
       />
     </>
   );
